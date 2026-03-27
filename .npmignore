@@ -1,0 +1,22 @@
+# 源码（通过 package.json files 白名单已排除，但双重保险）
+src/
+tests/
+docs/
+
+# 配置文件
+.github/
+.eslintrc.json
+.prettierrc
+tsconfig.json
+tsup.config.ts
+vitest.config.ts
+
+# 环境文件
+.env
+.env.example
+
+# 开发文件
+*.map
+.gitignore
+pnpm-lock.yaml
+coverage/
