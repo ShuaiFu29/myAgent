@@ -82,7 +82,7 @@ export class MCPClientManager {
 
     // 创建 client
     const client = new Client(
-      { name: 'my-claude-code', version: '0.1.0' },
+      { name: 'my-agent', version: '0.1.0' },
       { capabilities: {} },
     );
 

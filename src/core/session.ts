@@ -2,7 +2,7 @@
  * 会话管理器
  *
  * 负责将对话历史持久化到磁盘，支持保存、恢复、搜索和管理会话。
- * 会话存储在 ~/.my-claude-code/sessions/ 目录下，每个会话一个 JSON 文件。
+ * 会话存储在 ~/.my-agent/sessions/ 目录下，每个会话一个 JSON 文件。
  */
 
 import * as fs from 'node:fs/promises';
@@ -78,7 +78,7 @@ export interface SessionStats {
 }
 
 /** 默认会话存储目录 */
-const DEFAULT_SESSIONS_DIR = path.join(os.homedir(), '.my-claude-code', 'sessions');
+const DEFAULT_SESSIONS_DIR = path.join(os.homedir(), '.my-agent', 'sessions');
 
 /**
  * 会话管理器

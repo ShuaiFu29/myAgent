@@ -11,7 +11,7 @@ describe('SessionPersistence', () => {
 
   beforeEach(() => {
     // 使用临时目录进行测试
-    testSessionsDir = path.join(homedir(), '.my-claude-code-test', 'sessions');
+    testSessionsDir = path.join(homedir(), '.my-agent-test', 'sessions');
     
     // 清理测试目录
     if (fs.existsSync(testSessionsDir)) {
@@ -284,7 +284,7 @@ describe('SessionPersistence', () => {
 
   describe('cleanup old sessions', () => {
     it('should keep only the most recent sessions', async () => {
-      const cleanupTestDir = path.join(homedir(), '.my-claude-code-cleanup-test', 'sessions');
+      const cleanupTestDir = path.join(homedir(), '.my-agent-cleanup-test', 'sessions');
       if (fs.existsSync(cleanupTestDir)) {
         fs.rmSync(cleanupTestDir, { recursive: true });
       }

@@ -2,7 +2,7 @@
  * 配置加载与持久化
  *
  * 优先级：CLI 参数 > 环境变量 > 持久化配置文件 > 默认值
- * 配置文件位于 ~/.my-claude-code/config.json
+ * 配置文件位于 ~/.my-agent/config.json
  */
 
 import * as dotenv from 'dotenv';
@@ -12,7 +12,7 @@ import * as os from 'node:os';
 import type { AppConfig, ProviderConfig } from './types.js';
 
 /** 配置文件目录 */
-const CONFIG_DIR = path.join(os.homedir(), '.my-claude-code');
+const CONFIG_DIR = path.join(os.homedir(), '.my-agent');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
 
 /** 内置 Provider 预设 */

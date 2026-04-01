@@ -169,7 +169,7 @@ export function createWebFetchTool(): Tool {
         const response = await fetch(url, {
           signal: controller.signal,
           headers: {
-            'User-Agent': 'MyClaudeCode/0.1 (AI Coding Assistant)',
+            'User-Agent': 'MyAgent/0.1 (AI Coding Assistant)',
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5',
           },
         });

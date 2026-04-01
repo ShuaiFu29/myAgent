@@ -428,7 +428,7 @@ export function formatWelcomeBanner(opts: {
   // 标题框（内宽 45，pad=7 实测对齐）
   lines.push('');
   lines.push(chalk.bold.cyan('  ╭─────────────────────────────────────────────╮'));
-  lines.push(chalk.bold.cyan('  │') + chalk.bold('  ✦ MyClaudeCode') + chalk.dim(' — AI Coding Assistant') + ' '.repeat(7) + chalk.bold.cyan('│'));
+  lines.push(chalk.bold.cyan('  │') + chalk.bold('  ✦ MyAgent') + chalk.dim(' — AI Coding Assistant') + ' '.repeat(7) + chalk.bold.cyan('│'));
   lines.push(chalk.bold.cyan('  ╰─────────────────────────────────────────────╯'));
   lines.push('');
 

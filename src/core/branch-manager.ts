@@ -10,7 +10,7 @@
  * - /branch tree   树形展示分支结构
  * - /branch delete <名称>  删除分支
  *
- * 持久化路径: ~/.my-claude-code/branches/<conversationName>.json
+ * 持久化路径: ~/.my-agent/branches/<conversationName>.json
  */
 
 import { readFile, writeFile, readdir, unlink, mkdir } from 'node:fs/promises';
@@ -127,7 +127,7 @@ export class BranchManager {
   private branchesDir: string;
 
   constructor(configDir?: string) {
-    const baseDir = configDir ?? path.join(os.homedir(), '.my-claude-code');
+    const baseDir = configDir ?? path.join(os.homedir(), '.my-agent');
     this.branchesDir = path.join(baseDir, 'branches');
   }
 

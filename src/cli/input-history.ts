@@ -3,7 +3,7 @@
  *
  * 管理 REPL 的输入历史记录，支持：
  * - 上下方向键浏览历史（通过 readline history 选项）
- * - 跨会话持久化（保存到 ~/.my-claude-code/history）
+ * - 跨会话持久化（保存到 ~/.my-agent/history）
  * - 自动去重（连续重复不记录）
  * - 容量限制（最多保留 500 条）
  */
@@ -13,12 +13,12 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 
 /** 默认配置 */
-const CONFIG_DIR = path.join(os.homedir(), '.my-claude-code');
+const CONFIG_DIR = path.join(os.homedir(), '.my-agent');
 const HISTORY_FILE = path.join(CONFIG_DIR, 'history');
 const MAX_HISTORY = 500;
 
 export interface InputHistoryOptions {
-  /** 历史文件路径（默认 ~/.my-claude-code/history） */
+  /** 历史文件路径（默认 ~/.my-agent/history） */
   historyFile?: string;
   /** 最大历史条数（默认 500） */
   maxEntries?: number;

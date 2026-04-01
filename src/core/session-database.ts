@@ -72,7 +72,7 @@ export class SessionDatabase {
   private initialized: boolean = false;
 
   constructor(config?: DatabaseConfig) {
-    this.dbPath = config?.dbPath ?? path.join(process.env.HOME || '.', '.my-claude-code', 'sessions.db');
+    this.dbPath = config?.dbPath ?? path.join(process.env.HOME || '.', '.my-agent', 'sessions.db');
     this.enableAutoBackup = config?.enableAutoBackup !== false;
     this.backupInterval = config?.backupInterval ?? 60 * 60 * 1000; // 1 小时
     this.maxBackups = config?.maxBackups ?? 10;

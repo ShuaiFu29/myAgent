@@ -1,5 +1,5 @@
 /**
- * MyClaudeCode 核心类型定义
+ * MyAgent 核心类型定义
  *
  * 采用 OpenAI 兼容格式作为内部标准，以适配 Kimi / DeepSeek / OpenAI 等多种 Provider。
  */

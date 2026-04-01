@@ -50,7 +50,7 @@ const MAX_OUTPUT_LENGTH = 50_000;
  */
 const DANGEROUS_COMMAND_PATTERNS: RegExp[] = [
   // 删除系统关键目录
-  /^rm\s+(-[a-z]*f[a-z]*\s+|--force\s+|--recursive\s+)*\s*\/(?!(?:tmp|var\/tmp|home\/\w+\/\.my-claude-code))/i,
+  /^rm\s+(-[a-z]*f[a-z]*\s+|--force\s+|--recursive\s+)*\s*\/(?!(?:tmp|var\/tmp|home\/\w+\/\.my-agent))/i,
   // 危险的格式化操作
   /^(?:mkfs|fdisk|parted|dd\s+if=\/dev)\b/i,
   // 修改 sudoers

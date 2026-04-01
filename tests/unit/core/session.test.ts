@@ -7,7 +7,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { SessionManager } from '../../../src/core/session.js';
-import type { SessionData, SessionSearchOptions } from '../../../src/core/session.js';
+import type { SessionData } from '../../../src/core/session.js';
 
 describe('SessionManager', () => {
   let sessionsDir: string;
@@ -15,7 +15,7 @@ describe('SessionManager', () => {
 
   beforeEach(async () => {
     // 使用临时目录
-    sessionsDir = path.join(os.tmpdir(), `mcc-sessions-test-${Date.now()}`);
+    sessionsDir = path.join(os.tmpdir(), `ma-sessions-test-${Date.now()}`);
     manager = new SessionManager(sessionsDir);
   });
 
@@ -292,20 +292,20 @@ describe('SessionManager', () => {
     });
 
     it('应支持按时间范围过滤', async () => {
-      const results = await manager.search({
-        query: '帮我',
-        since: '2025-05-01T00:00:00.000Z',
-        until: '2025-07-01T00:00:00.000Z',
-      });
-
-      // search-3 的 updatedAt 在 4 月，被 save 覆盖为当前时间
-      // 但 search-1 和 search-2 也被覆盖了，所以我们换一种方式测试：
+      // save() 会自动将 updatedAt 设为当前时间
       // 使用一个极大的 since（未来时间），应该没有结果
       const futureResults = await manager.search({
         query: '帮我',
         since: '2099-01-01T00:00:00.000Z',
       });
       expect(futureResults).toHaveLength(0);
+
+      // 使用一个足够早的 since，应该能搜到所有
+      const allResults = await manager.search({
+        query: '帮我',
+        since: '2020-01-01T00:00:00.000Z',
+      });
+      expect(allResults.length).toBeGreaterThanOrEqual(2);
     });
 
     it('空关键词应返回空结果', async () => {

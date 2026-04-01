@@ -12,7 +12,7 @@ export class CodeReviewSkill extends Skill {
     name: '代码审查',
     description: '使用 AI 对代码进行审查，提供改进建议',
     version: '1.0.0',
-    author: 'my-claude-code',
+    author: 'my-agent',
     category: 'code-analysis',
     tags: ['code', 'review', 'quality', 'analysis'],
     parameters: [

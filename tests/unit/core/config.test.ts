@@ -41,7 +41,7 @@ import {
 const originalEnv = { ...process.env };
 
 describe('config', () => {
-  const CONFIG_DIR = path.join(os.homedir(), '.my-claude-code');
+  const CONFIG_DIR = path.join(os.homedir(), '.my-agent');
   const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
 
   beforeEach(() => {

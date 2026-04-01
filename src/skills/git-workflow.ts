@@ -13,7 +13,7 @@ export class GitWorkflowSkill extends Skill {
     name: 'Git 工作流',
     description: '自动化 Git 操作，包括分支管理、提交、推送等',
     version: '1.0.0',
-    author: 'my-claude-code',
+    author: 'my-agent',
     category: 'git',
     tags: ['git', 'workflow', 'automation', 'vcs'],
     parameters: [

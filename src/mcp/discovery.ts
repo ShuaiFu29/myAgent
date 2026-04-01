@@ -2,8 +2,8 @@
  * MCP Server 发现与注册
  *
  * 从配置文件读取 MCP Server 配置，支持：
- * 1. 全局配置：~/.my-claude-code/mcp.json
- * 2. 项目配置：.my-claude-code/mcp.json（项目目录下）
+ * 1. 全局配置：~/.my-agent/mcp.json
+ * 2. 项目配置：.my-agent/mcp.json（项目目录下）
  *
  * 配置格式：
  * {
@@ -35,11 +35,11 @@ export interface MCPConfigFile {
 }
 
 /** 全局配置目录 */
-const GLOBAL_CONFIG_DIR = path.join(os.homedir(), '.my-claude-code');
+const GLOBAL_CONFIG_DIR = path.join(os.homedir(), '.my-agent');
 /** 全局 MCP 配置文件路径 */
 const GLOBAL_MCP_CONFIG = path.join(GLOBAL_CONFIG_DIR, 'mcp.json');
 /** 项目级配置目录名 */
-const PROJECT_CONFIG_DIR = '.my-claude-code';
+const PROJECT_CONFIG_DIR = '.my-agent';
 /** 项目级 MCP 配置文件名 */
 const PROJECT_MCP_CONFIG = 'mcp.json';
 

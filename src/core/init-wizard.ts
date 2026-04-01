@@ -11,7 +11,7 @@ import * as readline from 'node:readline';
 import { BUILTIN_PROVIDERS, savePersistedConfig, loadPersistedConfig } from './config.js';
 import type { MemoryManager } from './memory.js';
 
-const CONFIG_DIR = path.join(os.homedir(), '.my-claude-code');
+const CONFIG_DIR = path.join(os.homedir(), '.my-agent');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
 
 export interface InitResult {

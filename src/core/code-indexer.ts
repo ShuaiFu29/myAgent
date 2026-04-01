@@ -72,7 +72,7 @@ export interface CodeIndex {
 export interface CodeIndexerOptions {
   /** 项目根目录 */
   workingDir: string;
-  /** 索引存储目录（默认 ~/.my-claude-code/index/） */
+  /** 索引存储目录（默认 ~/.my-agent/index/） */
   indexDir?: string;
   /** 最大扫描文件数 */
   maxFiles?: number;
@@ -105,7 +105,7 @@ export class CodeIndexer {
     this.workingDir = options.workingDir;
     this.indexDir = options.indexDir ?? path.join(
       process.env.HOME ?? process.env.USERPROFILE ?? '.',
-      '.my-claude-code',
+      '.my-agent',
       'index',
     );
     this.maxFiles = options.maxFiles ?? 200;

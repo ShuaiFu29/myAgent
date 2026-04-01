@@ -310,7 +310,7 @@ export function cmdMCP(ctx: CommandContext): void {
     // eslint-disable-next-line no-console
     console.log(chalk.dim('\n  没有已连接的 MCP Server'));
     // eslint-disable-next-line no-console
-    console.log(chalk.dim(`  在 ~/.my-claude-code/mcp.json 中配置 MCP Server\n`));
+    console.log(chalk.dim(`  在 ~/.my-agent/mcp.json 中配置 MCP Server\n`));
     return;
   }
 

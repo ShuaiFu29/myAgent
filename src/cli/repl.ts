@@ -828,7 +828,7 @@ export class REPL {
         '',
         chalk.bold.cyan('  ╭──────────────────────────────────────────────╮'),
         chalk.bold.cyan('  │') +
-          chalk.bold('   ✦ MyClaudeCode') + chalk.dim(' — AI Coding Assistant') +
+          chalk.bold('   ✦ MyAgent') + chalk.dim(' — AI Coding Assistant') +
           ' '.repeat(3) +
           chalk.bold.cyan('│'),
         chalk.bold.cyan('  ╰──────────────────────────────────────────────╯'),

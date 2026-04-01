@@ -2,7 +2,7 @@
  * 命名对话管理器
  *
  * 支持多个命名对话的保存、加载、切换和上下文注入。
- * 存储在 ~/.my-claude-code/conversations/{name}.json
+ * 存储在 ~/.my-agent/conversations/{name}.json
  */
 
 import { readFile, writeFile, readdir, unlink, mkdir } from 'node:fs/promises';
@@ -56,7 +56,7 @@ export class ConversationManager {
   private conversationsDir: string;
 
   constructor(configDir?: string) {
-    const baseDir = configDir ?? path.join(os.homedir(), '.my-claude-code');
+    const baseDir = configDir ?? path.join(os.homedir(), '.my-agent');
     this.conversationsDir = path.join(baseDir, 'conversations');
   }
 

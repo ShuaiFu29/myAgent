@@ -58,7 +58,7 @@ describe('CLI E2E', () => {
         env: { ...process.env, NODE_NO_WARNINGS: '1' },
       });
 
-      expect(output).toContain('my-claude-code');
+      expect(output).toContain('my-agent');
       expect(output).toContain('--help');
       expect(output).toContain('--message');
     });
@@ -150,7 +150,7 @@ describe('CLI E2E', () => {
     });
 
     it('应有正确的 bin 入口', () => {
-      expect(pkg.bin).toEqual({ 'my-claude-code': './bin/cli.js' });
+      expect(pkg.bin).toEqual({ 'my-agent': './bin/cli.js' });
     });
 
     it('应有 files 字段排除开发文件', () => {

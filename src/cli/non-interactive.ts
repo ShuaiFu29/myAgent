@@ -2,8 +2,8 @@
  * 非交互模式运行器
  *
  * 支持两种使用方式：
- * 1. `-m "问题"` 单次执行：my-claude-code -m "帮我写个 hello world"
- * 2. stdin 管道输入：echo "问题" | my-claude-code
+ * 1. `-m "问题"` 单次执行：my-agent -m "帮我写个 hello world"
+ * 2. stdin 管道输入：echo "问题" | my-agent
  * 3. `--pipe` 管道模式：输出纯文本（无彩色、无 spinner），适合脚本集成
  *
  * 非交互模式下：

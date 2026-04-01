@@ -147,7 +147,7 @@ function buildCategories(): Category[] {
         `  ${chalk.cyan('@dir:路径')}    引用目录结构注入对话`,
         `  ${chalk.cyan('@image:路径')}  引用图片（Vision 模型）`,
         `  ${chalk.dim('"""')} 开始多行输入，再次输入 ${chalk.dim('"""')} 结束`,
-        `  在 ${chalk.dim('~/.my-claude-code/mcp.json')} 中配置 MCP Server`,
+        `  在 ${chalk.dim('~/.my-agent/mcp.json')} 中配置 MCP Server`,
         '',
       ].join('\n'),
     },

@@ -26,7 +26,7 @@ export class SessionPersistence {
   private maxSessions: number;
 
   constructor(maxSessions: number = 50, customSessionsDir?: string) {
-    this.sessionsDir = customSessionsDir || path.join(homedir(), '.my-claude-code', 'sessions');
+    this.sessionsDir = customSessionsDir || path.join(homedir(), '.my-agent', 'sessions');
     this.maxSessions = maxSessions;
     this.ensureSessionsDir();
   }

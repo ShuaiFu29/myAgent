@@ -1,12 +1,12 @@
 {
-  "name": "my-claude-code",
+  "name": "my-agent",
   "version": "0.1.0",
   "description": "终端 AI 编程助手 - 类 Claude Code 的开源实现",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
-    "my-claude-code": "./bin/cli.js"
+    "my-agent": "./bin/cli.js"
   },
   "files": [
     "dist",

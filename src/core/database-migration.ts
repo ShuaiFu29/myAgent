@@ -51,7 +51,7 @@ export class DatabaseMigration {
   private history: MigrationHistory[] = [];
 
   constructor(config?: MigrationConfig) {
-    this.historyPath = config?.historyPath ?? path.join(process.env.HOME || '.', '.my-claude-code', 'migrations.json');
+    this.historyPath = config?.historyPath ?? path.join(process.env.HOME || '.', '.my-agent', 'migrations.json');
     this.loadHistory();
   }
 

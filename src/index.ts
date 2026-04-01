@@ -1,11 +1,11 @@
 /**
- * MyClaudeCode 主入口
+ * MyAgent 主入口
  *
  * CLI 启动流程：解析参数 → 加载配置 → 初始化各模块 → 连接 MCP → 启动 REPL
  * 支持三种运行模式：
  * 1. 交互模式（默认）：启动 REPL
  * 2. 单次执行：-m "问题" 执行一次后退出
- * 3. 管道输入：echo "问题" | my-claude-code [--pipe]
+ * 3. 管道输入：echo "问题" | my-agent [--pipe]
  */
 
 import { Command } from 'commander';
@@ -62,7 +62,7 @@ import { AIBehaviorTracker } from './core/ai-behavior-tracker.js';
 const program = new Command();
 
 program
-  .name('my-claude-code')
+  .name('my-agent')
   .description('终端 AI 编程助手 - 类 Claude Code 的实现')
   .version('0.1.0')
   .option('-p, --provider <name>', 'LLM Provider 名称', 'kimi')

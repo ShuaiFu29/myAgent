@@ -74,7 +74,7 @@ export async function cmdProvider(ctx: CommandContext, args: string[]): Promise<
       // eslint-disable-next-line no-console
       console.log(chalk.red(`  ❌ 切换失败: 缺少 API Key 或配置不完整`));
       // eslint-disable-next-line no-console
-      console.log(chalk.dim(`  请设置环境变量 LLM_API_KEY 或在 ~/.my-claude-code/config.json 中配置`));
+      console.log(chalk.dim(`  请设置环境变量 LLM_API_KEY 或在 ~/.my-agent/config.json 中配置`));
     }
   } catch (error) {
     // eslint-disable-next-line no-console

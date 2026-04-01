@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 /**
- * MyClaudeCode CLI 入口
+ * MyAgent CLI 入口
  *
- * 用于 npx my-claude-code 或全局安装后的命令行调用。
+ * 用于 npx my-agent 或全局安装后的命令行调用。
  * 此文件是 package.json 中 "bin" 字段的入口。
  */
 

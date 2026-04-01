@@ -25,7 +25,7 @@ export interface MemorySizeInfo {
  * 记忆管理器配置
  */
 export interface MemoryManagerOptions {
-  /** 全局配置目录（默认 ~/.my-claude-code/） */
+  /** 全局配置目录（默认 ~/.my-agent/） */
   globalDir?: string;
   /** 项目工作目录 */
   workingDir: string;
@@ -43,7 +43,7 @@ export class MemoryManager {
 
   constructor(options: MemoryManagerOptions) {
     this.globalDir =
-      options.globalDir || path.join(os.homedir(), '.my-claude-code');
+      options.globalDir || path.join(os.homedir(), '.my-agent');
     this.workingDir = options.workingDir;
   }
 
@@ -152,7 +152,7 @@ export class MemoryManager {
    * 获取项目记忆文件路径
    */
   getProjectMemoryPath(): string {
-    return path.join(this.workingDir, '.my-claude-code', 'MEMORY.md');
+    return path.join(this.workingDir, '.my-agent', 'MEMORY.md');
   }
 
   /**

@@ -224,7 +224,7 @@ describe('MemoryManager', () => {
     it('应返回正确的项目记忆路径', () => {
       const path_result = manager.getProjectMemoryPath();
       expect(path_result).toContain('MEMORY.md');
-      expect(path_result).toContain('.my-claude-code');
+      expect(path_result).toContain('.my-agent');
       expect(path_result).toContain(tempProjectDir);
     });
   });

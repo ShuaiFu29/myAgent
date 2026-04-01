@@ -41,7 +41,7 @@ describe('MCP Discovery', () => {
     });
 
     it('项目配置文件存在但 mcpServers 为空时返回空数组', async () => {
-      const configPath = path.join(tmpDir, '.my-claude-code', 'mcp.json');
+      const configPath = path.join(tmpDir, '.my-agent', 'mcp.json');
       await writeConfig(configPath, { mcpServers: {} });
 
       const servers = await discoverMCPServers(tmpDir);
@@ -49,7 +49,7 @@ describe('MCP Discovery', () => {
     });
 
     it('应读取项目配置文件中的 Server', async () => {
-      const configPath = path.join(tmpDir, '.my-claude-code', 'mcp.json');
+      const configPath = path.join(tmpDir, '.my-agent', 'mcp.json');
       await writeConfig(configPath, {
         mcpServers: {
           'my-server': {
@@ -70,7 +70,7 @@ describe('MCP Discovery', () => {
     });
 
     it('项目配置中的 Server 默认 cwd 为 workingDir', async () => {
-      const configPath = path.join(tmpDir, '.my-claude-code', 'mcp.json');
+      const configPath = path.join(tmpDir, '.my-agent', 'mcp.json');
       await writeConfig(configPath, {
         mcpServers: {
           'local-server': {
@@ -86,7 +86,7 @@ describe('MCP Discovery', () => {
     });
 
     it('项目配置中显式设置 cwd 时应优先使用', async () => {
-      const configPath = path.join(tmpDir, '.my-claude-code', 'mcp.json');
+      const configPath = path.join(tmpDir, '.my-agent', 'mcp.json');
       await writeConfig(configPath, {
         mcpServers: {
           'custom-cwd': {
@@ -102,7 +102,7 @@ describe('MCP Discovery', () => {
     });
 
     it('应过滤掉 disabled 的 Server', async () => {
-      const configPath = path.join(tmpDir, '.my-claude-code', 'mcp.json');
+      const configPath = path.join(tmpDir, '.my-agent', 'mcp.json');
       await writeConfig(configPath, {
         mcpServers: {
           'active-server': {
@@ -124,7 +124,7 @@ describe('MCP Discovery', () => {
     });
 
     it('应正确解析多个 Server 配置', async () => {
-      const configPath = path.join(tmpDir, '.my-claude-code', 'mcp.json');
+      const configPath = path.join(tmpDir, '.my-agent', 'mcp.json');
       await writeConfig(configPath, {
         mcpServers: {
           'server-a': { command: 'node', args: ['a.js'] },
@@ -143,7 +143,7 @@ describe('MCP Discovery', () => {
     });
 
     it('配置文件 JSON 格式错误时应返回空数组（不崩溃）', async () => {
-      const configPath = path.join(tmpDir, '.my-claude-code', 'mcp.json');
+      const configPath = path.join(tmpDir, '.my-agent', 'mcp.json');
       await fs.mkdir(path.dirname(configPath), { recursive: true });
       await fs.writeFile(configPath, '{ invalid json }', 'utf-8');
 
@@ -152,7 +152,7 @@ describe('MCP Discovery', () => {
     });
 
     it('配置文件无 mcpServers 字段时应返回空数组', async () => {
-      const configPath = path.join(tmpDir, '.my-claude-code', 'mcp.json');
+      const configPath = path.join(tmpDir, '.my-agent', 'mcp.json');
       await writeConfig(configPath, {});
 
       const servers = await discoverMCPServers(tmpDir);
@@ -165,7 +165,7 @@ describe('MCP Discovery', () => {
   describe('getMCPConfigPath', () => {
     it('应返回全局配置路径', () => {
       const configPath = getMCPConfigPath();
-      expect(configPath).toContain('.my-claude-code');
+      expect(configPath).toContain('.my-agent');
       expect(configPath).toContain('mcp.json');
       expect(configPath).toContain(os.homedir());
     });
@@ -176,7 +176,7 @@ describe('MCP Discovery', () => {
   describe('ensureMCPConfigExists', () => {
     it('应返回全局配置文件路径', async () => {
       const configPath = await ensureMCPConfigExists();
-      expect(configPath).toContain('.my-claude-code');
+      expect(configPath).toContain('.my-agent');
       expect(configPath).toContain('mcp.json');
     });
 

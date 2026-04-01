@@ -87,7 +87,7 @@ function checkApiKey(): CheckResult {
   const key = process.env.LLM_API_KEY;
   if (!key) {
     // 尝试读取持久化配置
-    const configFile = path.join(os.homedir(), '.my-claude-code', 'config.json');
+    const configFile = path.join(os.homedir(), '.my-agent', 'config.json');
     if (fileExists(configFile)) {
       try {
         const config = JSON.parse(fs.readFileSync(configFile, 'utf-8'));
@@ -109,7 +109,7 @@ function checkApiKey(): CheckResult {
 }
 
 function checkConfigFile(): CheckResult {
-  const configFile = path.join(os.homedir(), '.my-claude-code', 'config.json');
+  const configFile = path.join(os.homedir(), '.my-agent', 'config.json');
   if (!fileExists(configFile)) {
     return warn('配置文件', `未找到 ${configFile}（运行 /init 初始化）`);
   }
@@ -126,7 +126,7 @@ function checkConfigFile(): CheckResult {
 function checkMemoryFiles(workingDir: string): CheckResult[] {
   const results: CheckResult[] = [];
 
-  const globalMemory = path.join(os.homedir(), '.my-claude-code', 'MEMORY.md');
+  const globalMemory = path.join(os.homedir(), '.my-agent', 'MEMORY.md');
   if (fileExists(globalMemory)) {
     const size = fileSize(globalMemory);
     results.push(ok('全局 MEMORY.md', `${globalMemory} (${size} B)`));
@@ -134,7 +134,7 @@ function checkMemoryFiles(workingDir: string): CheckResult[] {
     results.push(info('全局 MEMORY.md', '未创建（运行 /memory global add 创建）'));
   }
 
-  const projectMemory = path.join(workingDir, '.my-claude-code', 'MEMORY.md');
+  const projectMemory = path.join(workingDir, '.my-agent', 'MEMORY.md');
   if (fileExists(projectMemory)) {
     const size = fileSize(projectMemory);
     results.push(ok('项目 MEMORY.md', `${projectMemory} (${size} B)`));
@@ -159,9 +159,9 @@ function checkGit(): CheckResult {
 }
 
 function checkMCPConfig(): CheckResult {
-  const mcpFile = path.join(os.homedir(), '.my-claude-code', 'mcp.json');
+  const mcpFile = path.join(os.homedir(), '.my-agent', 'mcp.json');
   if (!fileExists(mcpFile)) {
-    return info('MCP 配置', '未找到 ~/.my-claude-code/mcp.json（可选）');
+    return info('MCP 配置', '未找到 ~/.my-agent/mcp.json（可选）');
   }
   try {
     const content = fs.readFileSync(mcpFile, 'utf-8');
@@ -174,7 +174,7 @@ function checkMCPConfig(): CheckResult {
 }
 
 function checkCodeIndex(workingDir: string): CheckResult {
-  const indexFile = path.join(workingDir, '.my-claude-code', 'code-index.json');
+  const indexFile = path.join(workingDir, '.my-agent', 'code-index.json');
   if (!fileExists(indexFile)) {
     return info('代码索引', '未构建（运行 /index 生成）');
   }
@@ -197,7 +197,7 @@ function checkMCPConnections(ctx: CommandContext): CheckResult[] {
 }
 
 function checkSessionDir(): CheckResult {
-  const sessionDir = path.join(os.homedir(), '.my-claude-code', 'sessions');
+  const sessionDir = path.join(os.homedir(), '.my-agent', 'sessions');
   if (!fileExists(sessionDir)) {
     return info('会话目录', '尚无保存的会话');
   }

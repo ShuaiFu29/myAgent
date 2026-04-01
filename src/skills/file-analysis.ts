@@ -14,7 +14,7 @@ export class FileAnalysisSkill extends Skill {
     name: '文件分析',
     description: '分析项目文件结构、统计代码行数和文件类型分布',
     version: '1.0.0',
-    author: 'my-claude-code',
+    author: 'my-agent',
     category: 'project-analysis',
     tags: ['files', 'analysis', 'project', 'statistics'],
     parameters: [
