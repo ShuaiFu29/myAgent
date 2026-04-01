@@ -169,9 +169,9 @@ describe('CLI E2E', () => {
       expect(scripts.prepublishOnly).toBeDefined();
     });
 
-    it('engines 应要求 Node >= 20', () => {
+    it('engines 应要求 Node >= 22', () => {
       const engines = pkg.engines as Record<string, string>;
-      expect(engines.node).toContain('20');
+      expect(engines.node).toContain('22');
     });
 
     it('type 应为 module（ESM）', () => {

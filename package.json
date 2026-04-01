@@ -46,7 +46,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ShuaiFu29/myClaudeCode.git"
+    "url": "https://github.com/ShuaiFu29/myAgent.git"
   },
   "engines": {
     "node": ">=22.0.0"

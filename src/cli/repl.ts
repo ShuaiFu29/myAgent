@@ -37,7 +37,7 @@ import type { CommandContext } from './commands/index.js';
 import {
   cmdSave,
   autoSaveSession,
-  cmdListSessions,
+  cmdSessions,
   cmdProvider,
   cmdModel,
   cmdExport,
@@ -503,7 +503,7 @@ export class REPL {
         return 'async_handled';
 
       case '/sessions':
-        await this.listSessions();
+        await this.handleSessions(parts.slice(1));
         return 'async_handled';
 
       case '/provider':
@@ -867,8 +867,8 @@ export class REPL {
   /** 自动保存会话（退出时，委托到 commands/session-commands） */
   private async autoSaveSession(): Promise<void> { await autoSaveSession(this.buildCommandContext()); }
 
-  /** 列出最近的会话 (委托到 commands/session-commands) */
-  private async listSessions(): Promise<void> { await cmdListSessions(this.buildCommandContext()); }
+  /** 处理 /sessions 子命令 (委托到 commands/session-commands) */
+  private async handleSessions(args: string[]): Promise<void> { await cmdSessions(this.buildCommandContext(), args); }
 
   /** 处理 /provider 命令 (委托到 commands/provider-commands) */
   private async handleProviderCommand(args: string[]): Promise<void> { await cmdProvider(this.buildCommandContext(), args); }

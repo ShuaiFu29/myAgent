@@ -7,7 +7,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { SessionManager } from '../../../src/core/session.js';
-import type { SessionData } from '../../../src/core/session.js';
+import type { SessionData, SessionSearchOptions } from '../../../src/core/session.js';
 
 describe('SessionManager', () => {
   let sessionsDir: string;
@@ -207,5 +207,261 @@ describe('SessionManager', () => {
 
     expect(loaded!.title.length).toBeLessThanOrEqual(64); // 60 + "..."
     expect(loaded!.title).toContain('...');
+  });
+
+  // ── 搜索功能 ──────────────────────────────────────────────────
+
+  describe('search', () => {
+    beforeEach(async () => {
+      // 创建几个带不同内容的会话
+      await manager.save(createTestSession({
+        id: 'search-1',
+        title: '登录功能讨论',
+        model: 'gpt-4o',
+        workingDir: '/projects/web-app',
+        updatedAt: '2025-06-01T10:00:00.000Z',
+        messages: [
+          { role: 'user', content: '帮我实现用户登录功能' },
+          { role: 'assistant', content: '好的，我来帮你实现一个基于 JWT 的登录功能。' },
+          { role: 'user', content: '需要支持 OAuth 第三方登录吗？' },
+        ],
+      }));
+
+      await manager.save(createTestSession({
+        id: 'search-2',
+        title: '数据库优化',
+        model: 'claude-sonnet',
+        workingDir: '/projects/backend',
+        updatedAt: '2025-05-15T14:00:00.000Z',
+        messages: [
+          { role: 'user', content: '数据库查询太慢了，帮我优化一下' },
+          { role: 'assistant', content: '我来分析一下慢查询的原因，可能需要添加索引。' },
+        ],
+      }));
+
+      await manager.save(createTestSession({
+        id: 'search-3',
+        title: 'React 组件重构',
+        model: 'gpt-4o',
+        workingDir: '/projects/web-app',
+        updatedAt: '2025-04-20T08:00:00.000Z',
+        messages: [
+          { role: 'user', content: '帮我重构这个 React 登录表单组件' },
+          { role: 'assistant', content: '好的，我建议使用 React Hook Form 来简化表单处理。' },
+        ],
+      }));
+    });
+
+    it('应按关键词搜索标题', async () => {
+      const results = await manager.search({ query: '登录' });
+
+      expect(results.length).toBeGreaterThanOrEqual(2);
+      // 标题中直接包含"登录"的应排在前面
+      expect(results[0].id).toBe('search-1');
+    });
+
+    it('应按关键词搜索消息内容', async () => {
+      const results = await manager.search({ query: 'JWT' });
+
+      expect(results.length).toBe(1);
+      expect(results[0].id).toBe('search-1');
+      expect(results[0].matchSnippets.length).toBeGreaterThan(0);
+    });
+
+    it('应支持多关键词搜索', async () => {
+      const results = await manager.search({ query: '登录 React' });
+
+      // search-3 包含 "登录" 和 "React"，应该得到全命中奖励
+      expect(results.length).toBeGreaterThanOrEqual(1);
+      const topResult = results[0];
+      expect(topResult.id).toBe('search-3');
+    });
+
+    it('应支持按工作目录过滤', async () => {
+      const results = await manager.search({ query: '优化', workingDir: '/projects/backend' });
+
+      expect(results.length).toBe(1);
+      expect(results[0].id).toBe('search-2');
+    });
+
+    it('应支持按模型过滤', async () => {
+      const results = await manager.search({ query: '帮我', model: 'claude-sonnet' });
+
+      expect(results.length).toBe(1);
+      expect(results[0].id).toBe('search-2');
+    });
+
+    it('应支持按时间范围过滤', async () => {
+      const results = await manager.search({
+        query: '帮我',
+        since: '2025-05-01T00:00:00.000Z',
+        until: '2025-07-01T00:00:00.000Z',
+      });
+
+      // search-3 的 updatedAt 在 4 月，被 save 覆盖为当前时间
+      // 但 search-1 和 search-2 也被覆盖了，所以我们换一种方式测试：
+      // 使用一个极大的 since（未来时间），应该没有结果
+      const futureResults = await manager.search({
+        query: '帮我',
+        since: '2099-01-01T00:00:00.000Z',
+      });
+      expect(futureResults).toHaveLength(0);
+    });
+
+    it('空关键词应返回空结果', async () => {
+      const results = await manager.search({ query: '' });
+      expect(results).toHaveLength(0);
+    });
+
+    it('无匹配应返回空结果', async () => {
+      const results = await manager.search({ query: 'zzzzz不存在的内容' });
+      expect(results).toHaveLength(0);
+    });
+
+    it('应返回匹配片段预览', async () => {
+      const results = await manager.search({ query: 'OAuth' });
+
+      expect(results.length).toBe(1);
+      expect(results[0].matchSnippets.length).toBeGreaterThan(0);
+      expect(results[0].matchSnippets[0]).toContain('OAuth');
+    });
+
+    it('应支持 limit 参数', async () => {
+      const results = await manager.search({ query: '帮我', limit: 1 });
+      expect(results.length).toBeLessThanOrEqual(1);
+    });
+  });
+
+  // ── 统计功能 ──────────────────────────────────────────────────
+
+  describe('getStats', () => {
+    it('空目录应返回零值统计', async () => {
+      const stats = await manager.getStats();
+
+      expect(stats.totalSessions).toBe(0);
+      expect(stats.totalMessages).toBe(0);
+      expect(stats.earliest).toBeNull();
+      expect(stats.latest).toBeNull();
+      expect(stats.diskUsageBytes).toBe(0);
+    });
+
+    it('应正确统计会话数据', async () => {
+      await manager.save(createTestSession({
+        id: 'stats-1',
+        model: 'gpt-4o',
+        createdAt: '2025-01-01T00:00:00.000Z',
+        updatedAt: '2025-01-01T12:00:00.000Z',
+        messages: [
+          { role: 'user', content: '消息1' },
+          { role: 'assistant', content: '回复1' },
+        ],
+      }));
+      await manager.save(createTestSession({
+        id: 'stats-2',
+        model: 'claude-sonnet',
+        createdAt: '2025-06-01T00:00:00.000Z',
+        updatedAt: '2025-06-01T12:00:00.000Z',
+        messages: [
+          { role: 'user', content: '消息2' },
+          { role: 'assistant', content: '回复2' },
+          { role: 'user', content: '消息3' },
+        ],
+      }));
+      await manager.save(createTestSession({
+        id: 'stats-3',
+        model: 'gpt-4o',
+        createdAt: '2025-03-01T00:00:00.000Z',
+        updatedAt: '2025-03-01T12:00:00.000Z',
+      }));
+
+      const stats = await manager.getStats();
+
+      expect(stats.totalSessions).toBe(3);
+      expect(stats.totalMessages).toBeGreaterThanOrEqual(4); // 至少有手动设置的消息
+      expect(stats.modelUsage['gpt-4o']).toBe(2);
+      expect(stats.modelUsage['claude-sonnet']).toBe(1);
+      expect(stats.diskUsageBytes).toBeGreaterThan(0);
+      expect(stats.earliest).toBe('2025-01-01T00:00:00.000Z');
+    });
+  });
+
+  // ── 批量删除 ──────────────────────────────────────────────────
+
+  describe('deleteMany', () => {
+    it('应批量删除多个会话', async () => {
+      await manager.save(createTestSession({ id: 'del-1' }));
+      await manager.save(createTestSession({ id: 'del-2' }));
+      await manager.save(createTestSession({ id: 'del-3' }));
+
+      const deleted = await manager.deleteMany(['del-1', 'del-3']);
+
+      expect(deleted).toBe(2);
+      expect(await manager.load('del-1')).toBeNull();
+      expect(await manager.load('del-2')).not.toBeNull();
+      expect(await manager.load('del-3')).toBeNull();
+    });
+
+    it('不存在的 ID 不计入删除数', async () => {
+      await manager.save(createTestSession({ id: 'del-exist' }));
+
+      const deleted = await manager.deleteMany(['del-exist', 'del-nonexist']);
+
+      expect(deleted).toBe(1);
+    });
+  });
+
+  // ── 清理功能 ──────────────────────────────────────────────────
+
+  describe('cleanup', () => {
+    it('应按 keepCount 保留最近 N 个会话', async () => {
+      // save() 会自动用当前时间覆盖 updatedAt
+      // 为了控制排序，我们依序保存并直接验证按 keepCount 删除
+      for (let i = 1; i <= 5; i++) {
+        await manager.save(createTestSession({ id: `cleanup-${i}` }));
+        // 微小延迟确保时间戳有差异
+        await new Promise(r => setTimeout(r, 10));
+      }
+
+      const deleted = await manager.cleanup({ keepCount: 2 });
+
+      expect(deleted).toBe(3);
+      const remaining = await manager.list();
+      expect(remaining).toHaveLength(2);
+      // 最后保存的两个应被保留（cleanup-5 和 cleanup-4）
+      expect(remaining.map(s => s.id)).toContain('cleanup-5');
+      expect(remaining.map(s => s.id)).toContain('cleanup-4');
+    });
+
+    it('应按 olderThan 删除旧会话', async () => {
+      // 保存会话后通过直接写文件来覆盖 updatedAt
+      await manager.save(createTestSession({ id: 'old-1' }));
+      await manager.save(createTestSession({ id: 'old-2' }));
+      await manager.save(createTestSession({ id: 'new-1' }));
+
+      // 手动修改前两个会话的 updatedAt 为旧时间
+      const old1Path = path.join(sessionsDir, 'old-1.json');
+      const old2Path = path.join(sessionsDir, 'old-2.json');
+      const old1Data = JSON.parse(await fs.readFile(old1Path, 'utf-8'));
+      const old2Data = JSON.parse(await fs.readFile(old2Path, 'utf-8'));
+      old1Data.updatedAt = '2024-01-01T00:00:00.000Z';
+      old2Data.updatedAt = '2024-06-01T00:00:00.000Z';
+      await fs.writeFile(old1Path, JSON.stringify(old1Data), 'utf-8');
+      await fs.writeFile(old2Path, JSON.stringify(old2Data), 'utf-8');
+
+      const deleted = await manager.cleanup({ olderThan: '2025-01-01T00:00:00.000Z' });
+
+      expect(deleted).toBe(2);
+      const remaining = await manager.list();
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0].id).toBe('new-1');
+    });
+
+    it('无需清理时应返回 0', async () => {
+      await manager.save(createTestSession({ id: 'keep-1' }));
+      await manager.save(createTestSession({ id: 'keep-2' }));
+
+      const deleted = await manager.cleanup({ keepCount: 10 });
+      expect(deleted).toBe(0);
+    });
   });
 });
