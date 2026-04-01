@@ -67,7 +67,7 @@ export class SessionDatabase {
   private maxBackups: number;
   private enableOptimization: boolean;
 
-  private backupTimer?: NodeJS.Timer;
+  private backupTimer?: ReturnType<typeof setInterval>;
   private sessions: Map<string, SessionRecord> = new Map();
   private initialized: boolean = false;
 
@@ -118,7 +118,7 @@ export class SessionDatabase {
       createdAt: session.createdAt || Date.now(),
       updatedAt: Date.now(),
       messageCount: session.messages.length,
-      tokenCount: session.messages.reduce((sum, msg) => {
+      tokenCount: session.messages.reduce((sum: number, msg: { content: unknown }) => {
         // 粗略估计：每个字符约 0.25 个 token
         const content = typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content);
         return sum + Math.ceil(content.length / 4);

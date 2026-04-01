@@ -149,32 +149,36 @@ export class MemoryOptimizer {
     });
 
     return new Promise((resolve, reject) => {
-      stream.on('data', async (chunk: Buffer) => {
+      stream.on('data', (chunk: string | Buffer) => {
+        const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
         // 暂停流，处理当前块
         stream.pause();
 
-        try {
-          // 检查内存
-          if (this.shouldGarbageCollect()) {
-            this.forceGarbageCollection();
+        // 使用 void 包装异步处理，避免类型不兼容
+        void (async () => {
+          try {
+            // 检查内存
+            if (this.shouldGarbageCollect()) {
+              this.forceGarbageCollection();
+            }
+
+            // 处理块
+            await onChunk(buf, offset);
+
+            chunksProcessed++;
+            offset += buf.length;
+
+            // 更新峰值内存使用
+            const currentMemory = this.getMemoryStats().heapUsed;
+            peakMemoryUsage = Math.max(peakMemoryUsage, currentMemory);
+
+            // 继续读取
+            stream.resume();
+          } catch (error) {
+            stream.destroy();
+            reject(error);
           }
-
-          // 处理块
-          await onChunk(chunk, offset);
-
-          chunksProcessed++;
-          offset += chunk.length;
-
-          // 更新峰值内存使用
-          const currentMemory = this.getMemoryStats().heapUsed;
-          peakMemoryUsage = Math.max(peakMemoryUsage, currentMemory);
-
-          // 继续读取
-          stream.resume();
-        } catch (error) {
-          stream.destroy();
-          reject(error);
-        }
+        })();
       });
 
       stream.on('end', () => {
@@ -323,7 +327,7 @@ export class MemoryOptimizer {
    */
   getMemoryReport(): {
     current: MemoryStats;
-    trend: ReturnType<typeof this.getMemoryTrend>;
+    trend: { current: number; peak: number; average: number; trend: 'increasing' | 'decreasing' | 'stable' };
     fileStats: FileProcessingStats[];
     recommendations: string[];
   } {

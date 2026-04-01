@@ -247,7 +247,7 @@ export class ErrorRecoveryManager {
    * 执行带错误恢复的工具
    */
   async executeWithRecovery<T>(
-    toolName: string,
+    _toolName: string,
     fn: () => Promise<T>,
     onRetry?: (error: Error, attempt: number, delayMs: number) => void,
   ): Promise<T> {

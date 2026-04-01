@@ -128,16 +128,16 @@ export class SkillOrchestrator extends EventEmitter {
   }
 
   /**
-   * 注册事件回调
+   * 注册编排事件回调
    */
-  public on(callback: OrchestratorEventCallback): void {
+  public onEvent(callback: OrchestratorEventCallback): void {
     this.eventCallbacks.push(callback);
   }
 
   /**
-   * 移除事件回调
+   * 移除编排事件回调
    */
-  public off(callback: OrchestratorEventCallback): void {
+  public offEvent(callback: OrchestratorEventCallback): void {
     const index = this.eventCallbacks.indexOf(callback);
     if (index > -1) {
       this.eventCallbacks.splice(index, 1);

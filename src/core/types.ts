@@ -298,6 +298,35 @@ export interface AppConfig {
 }
 
 // ============================================================
+// 会话类型
+// ============================================================
+
+/** 会话数据结构 */
+export interface Session {
+  id: string;
+  title: string;
+  description: string;
+  messages: Message[];
+  metadata: {
+    createdAt: string;
+    updatedAt: string;
+    tags: string[];
+    archived: boolean;
+    starred: boolean;
+  };
+  stats: {
+    messageCount: number;
+    tokenCount: number;
+    duration: number;
+  };
+  /** Provider 名称（可选，用于 SessionDatabase） */
+  name?: string;
+  createdAt?: number;
+  provider?: string;
+  model?: string;
+}
+
+// ============================================================
 // 错误类型
 // ============================================================
 

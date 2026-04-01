@@ -48,12 +48,10 @@ export interface MigrationConfig {
 export class DatabaseMigration {
   private migrations: Map<number, Migration> = new Map();
   private historyPath: string;
-  private autoMigrate: boolean;
   private history: MigrationHistory[] = [];
 
   constructor(config?: MigrationConfig) {
     this.historyPath = config?.historyPath ?? path.join(process.env.HOME || '.', '.my-claude-code', 'migrations.json');
-    this.autoMigrate = config?.autoMigrate !== false;
     this.loadHistory();
   }
 

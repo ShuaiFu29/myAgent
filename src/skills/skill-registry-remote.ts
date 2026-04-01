@@ -41,12 +41,11 @@ export interface SkillListResponse {
  * 远程 Skill 注册表类
  */
 export class RemoteSkillRegistry {
-  private config: RemoteRegistryConfig;
   private requestCache: Map<string, { data: any; timestamp: number }> = new Map();
   private cacheTTL: number = 5 * 60 * 1000; // 5 分钟
 
-  constructor(config: RemoteRegistryConfig) {
-    this.config = config;
+  constructor(_config: RemoteRegistryConfig) {
+    // config 预留供后续真实 HTTP 客户端使用（当前为模拟实现）
   }
 
   /**
@@ -54,7 +53,7 @@ export class RemoteSkillRegistry {
    */
   public async getAllSkills(page: number = 1, pageSize: number = 50): Promise<SkillListResponse> {
     const cacheKey = `skills:${page}:${pageSize}`;
-    const cached = this.getFromCache(cacheKey);
+    const cached = this.getFromCache<SkillListResponse>(cacheKey);
 
     if (cached) {
       return cached;
@@ -82,7 +81,7 @@ export class RemoteSkillRegistry {
    */
   public async searchSkills(query: string, limit: number = 20): Promise<SkillMetadata[]> {
     const cacheKey = `search:${query}:${limit}`;
-    const cached = this.getFromCache(cacheKey);
+    const cached = this.getFromCache<SkillMetadata[]>(cacheKey);
 
     if (cached) {
       return cached;
@@ -110,7 +109,7 @@ export class RemoteSkillRegistry {
    */
   public async getSkillDetails(skillId: string): Promise<SkillMetadata> {
     const cacheKey = `skill:${skillId}`;
-    const cached = this.getFromCache(cacheKey);
+    const cached = this.getFromCache<SkillMetadata>(cacheKey);
 
     if (cached) {
       return cached;
@@ -137,7 +136,7 @@ export class RemoteSkillRegistry {
    */
   public async getSkillVersions(skillId: string): Promise<string[]> {
     const cacheKey = `versions:${skillId}`;
-    const cached = this.getFromCache(cacheKey);
+    const cached = this.getFromCache<string[]>(cacheKey);
 
     if (cached) {
       return cached;
@@ -164,7 +163,7 @@ export class RemoteSkillRegistry {
    */
   public async getSkillVersion(skillId: string, version: string): Promise<SkillMetadata> {
     const cacheKey = `skill:${skillId}:${version}`;
-    const cached = this.getFromCache(cacheKey);
+    const cached = this.getFromCache<SkillMetadata>(cacheKey);
 
     if (cached) {
       return cached;
@@ -210,7 +209,7 @@ export class RemoteSkillRegistry {
    */
   public async getSkillDependencies(skillId: string, version: string): Promise<Record<string, string>> {
     const cacheKey = `deps:${skillId}:${version}`;
-    const cached = this.getFromCache(cacheKey);
+    const cached = this.getFromCache<Record<string, string>>(cacheKey);
 
     if (cached) {
       return cached;
@@ -237,7 +236,7 @@ export class RemoteSkillRegistry {
    */
   public async getPopularSkills(limit: number = 20): Promise<SkillMetadata[]> {
     const cacheKey = `popular:${limit}`;
-    const cached = this.getFromCache(cacheKey);
+    const cached = this.getFromCache<SkillMetadata[]>(cacheKey);
 
     if (cached) {
       return cached;
@@ -265,7 +264,7 @@ export class RemoteSkillRegistry {
    */
   public async getLatestSkills(limit: number = 20): Promise<SkillMetadata[]> {
     const cacheKey = `latest:${limit}`;
-    const cached = this.getFromCache(cacheKey);
+    const cached = this.getFromCache<SkillMetadata[]>(cacheKey);
 
     if (cached) {
       return cached;
@@ -293,7 +292,7 @@ export class RemoteSkillRegistry {
    */
   public async getRecommendedSkills(limit: number = 20): Promise<SkillMetadata[]> {
     const cacheKey = `recommended:${limit}`;
-    const cached = this.getFromCache(cacheKey);
+    const cached = this.getFromCache<SkillMetadata[]>(cacheKey);
 
     if (cached) {
       return cached;
@@ -321,7 +320,7 @@ export class RemoteSkillRegistry {
    */
   public async getCategories(): Promise<string[]> {
     const cacheKey = 'categories';
-    const cached = this.getFromCache(cacheKey);
+    const cached = this.getFromCache<string[]>(cacheKey);
 
     if (cached) {
       return cached;
@@ -348,7 +347,7 @@ export class RemoteSkillRegistry {
    */
   public async getTags(): Promise<string[]> {
     const cacheKey = 'tags';
-    const cached = this.getFromCache(cacheKey);
+    const cached = this.getFromCache<string[]>(cacheKey);
 
     if (cached) {
       return cached;

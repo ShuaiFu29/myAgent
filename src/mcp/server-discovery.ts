@@ -48,7 +48,8 @@ export class MCPServerDiscovery {
   private servers: Map<string, MCPServerInfo> = new Map();
   private configPaths: string[] = [];
   private lastDiscoveryTime: number = 0;
-  private discoveryInterval: number = 5 * 60 * 1000; // 5 分钟
+  // 发现间隔（5 分钟），供后续定时刷新功能使用
+  // private discoveryInterval: number = 5 * 60 * 1000;
 
   constructor(configPaths?: string[]) {
     if (configPaths) {
