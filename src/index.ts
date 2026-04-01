@@ -62,6 +62,8 @@ import { LogManager, LogLevel } from './core/structured-logger.js';
 import { PluginManager } from './core/plugin-system.js';
 import { ModelRouter } from './llm/model-router.js';
 import { AutoUpdater } from './core/auto-updater.js';
+import { CircuitBreakerRegistry } from './core/circuit-breaker.js';
+import { TokenAnalytics } from './core/token-analytics.js';
 
 // 初始化全局日志系统（写入 ~/.my-agent/logs/agent.log）
 LogManager.getInstance().initialize({
@@ -310,6 +312,18 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
 
   // 3.8 初始化自动更新器（后台异步检查，不阻塞启动）
   const autoUpdater = new AutoUpdater();
+
+  // 3.9 初始化断路器注册表（工具级别的故障隔离）
+  const circuitBreaker = new CircuitBreakerRegistry({
+    defaults: { failureThreshold: 5, resetTimeoutMs: 60_000 },
+    overrides: {
+      // 网络工具更宽容
+      web_fetch: { failureThreshold: 3, resetTimeoutMs: 30_000 },
+    },
+  });
+
+  // 3.10 初始化 Token 分析器
+  const tokenAnalytics = new TokenAnalytics();
 
   // 4. 初始化记忆管理器
   const memoryManager = new MemoryManager({ workingDir });
@@ -630,6 +644,8 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
     pluginManager,
     modelRouter,
     autoUpdater,
+    circuitBreaker,
+    tokenAnalytics,
     onReady: (fn) => { queueMessage = fn; },
   });
   replInstance = repl; // 注入引用，使 onTokenThreshold 回调可以调用 repl.triggerAutoCompact()

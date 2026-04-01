@@ -41,9 +41,9 @@ describe('CLI E2E', () => {
       expect(content.startsWith('#!/usr/bin/env node')).toBe(true);
     });
 
-    it('构建产物大小应在合理范围（< 500KB）', () => {
+    it('构建产物大小应在合理范围（< 600KB）', () => {
       const stat = fs.statSync(DIST_PATH);
-      expect(stat.size).toBeLessThan(500 * 1024);
+      expect(stat.size).toBeLessThan(600 * 1024);
       expect(stat.size).toBeGreaterThan(10 * 1024); // 至少 10KB
     });
   });

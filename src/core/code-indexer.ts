@@ -37,6 +37,8 @@ export interface FileSymbols {
   hash: string;
   /** 提取的符号 */
   symbols: SymbolInfo[];
+  /** 文件的依赖列表（import 声明） */
+  dependencies?: FileDependency[];
 }
 
 /** 符号信息 */
@@ -51,6 +53,32 @@ export interface SymbolInfo {
   line: number;
   /** 简短签名（如 "function foo(a: string): boolean"） */
   signature?: string;
+  /** 父类名（class extends 时） */
+  extends?: string;
+  /** 实现接口（class implements 时） */
+  implements?: string[];
+}
+
+/** 文件依赖信息 */
+export interface FileDependency {
+  /** 导入来源（模块路径） */
+  source: string;
+  /** 导入的符号名称列表 */
+  importedNames: string[];
+  /** 是否为默认导入 */
+  hasDefault: boolean;
+  /** 是否为整体导入 (import * as ...) */
+  hasNamespace: boolean;
+}
+
+/** 符号查询结果 */
+export interface SymbolSearchResult {
+  /** 所在文件 */
+  filePath: string;
+  /** 符号信息 */
+  symbol: SymbolInfo;
+  /** 相关性评分 (0-1) */
+  score: number;
 }
 
 /** 代码库索引 */
@@ -151,9 +179,15 @@ export class CodeIndexer {
         // 解析新文件
         const ext = path.extname(filePath).toLowerCase();
         const symbols = this.extractSymbols(content, ext);
+        const dependencies = this.extractDependencies(content, ext);
 
         if (symbols.length > 0) {
-          files.push({ filePath: relPath, hash, symbols });
+          files.push({
+            filePath: relPath,
+            hash,
+            symbols,
+            dependencies: dependencies.length > 0 ? dependencies : undefined,
+          });
           totalSymbols += symbols.length;
         }
       } catch {
@@ -219,8 +253,14 @@ export class CodeIndexer {
 
     // 重新解析符号
     const symbols = this.extractSymbols(content, ext);
+    const dependencies = this.extractDependencies(content, ext);
 
-    const newEntry: FileSymbols = { filePath: relPath, hash, symbols };
+    const newEntry: FileSymbols = {
+      filePath: relPath,
+      hash,
+      symbols,
+      dependencies: dependencies.length > 0 ? dependencies : undefined,
+    };
 
     // 合并到现有文件列表
     const existingFiles = base?.files ?? [];
@@ -497,12 +537,17 @@ export class CodeIndexer {
       // export class / class
       const classMatch = line.match(/^(export\s+)?(?:abstract\s+)?class\s+(\w+)(?:\s+extends\s+(\w+))?(?:\s+implements\s+([^{]+))?/);
       if (classMatch) {
+        const implementsList = classMatch[4]
+          ? classMatch[4].split(',').map(s => s.trim()).filter(Boolean)
+          : undefined;
         symbols.push({
           name: classMatch[2],
           kind: 'class',
           exported: !!classMatch[1],
           line: lineNum,
           signature: line.trim().replace(/\s*\{.*$/, ''),
+          extends: classMatch[3] || undefined,
+          implements: implementsList,
         });
         continue;
       }
@@ -510,12 +555,16 @@ export class CodeIndexer {
       // export interface
       const ifaceMatch = line.match(/^(export\s+)?interface\s+(\w+)(?:\s+extends\s+([^{]+))?/);
       if (ifaceMatch) {
+        const extendsList = ifaceMatch[3]
+          ? ifaceMatch[3].split(',').map(s => s.trim()).filter(Boolean)
+          : undefined;
         symbols.push({
           name: ifaceMatch[2],
           kind: 'interface',
           exported: !!ifaceMatch[1],
           line: lineNum,
           signature: line.trim().replace(/\s*\{.*$/, ''),
+          extends: extendsList?.[0],
         });
         continue;
       }
@@ -759,6 +808,310 @@ export class CodeIndexer {
     }
 
     return symbols;
+  }
+
+  // ── 查询 API ─────────────────────────────────────────────────
+
+  /**
+   * 按名称搜索符号
+   *
+   * 支持精确匹配和模糊匹配（子串 + 大小写不敏感）。
+   *
+   * @param query - 搜索查询（符号名称或子串）
+   * @param options - 搜索选项
+   * @returns 匹配的符号列表，按相关性排序
+   */
+  async findSymbol(
+    query: string,
+    options?: {
+      /** 只搜索导出的符号 */
+      exportedOnly?: boolean;
+      /** 限制符号类型 */
+      kind?: SymbolInfo['kind'];
+      /** 最大结果数 */
+      limit?: number;
+    },
+  ): Promise<SymbolSearchResult[]> {
+    const index = await this.getIndex();
+    if (!index) return [];
+
+    const results: SymbolSearchResult[] = [];
+    const lowerQuery = query.toLowerCase();
+    const limit = options?.limit ?? 20;
+
+    for (const file of index.files) {
+      for (const symbol of file.symbols) {
+        // 过滤条件
+        if (options?.exportedOnly && !symbol.exported) continue;
+        if (options?.kind && symbol.kind !== options.kind) continue;
+
+        // 计算匹配分数
+        const score = this.calculateMatchScore(symbol.name, lowerQuery);
+        if (score > 0) {
+          results.push({
+            filePath: file.filePath,
+            symbol,
+            score,
+          });
+        }
+      }
+    }
+
+    return results
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit);
+  }
+
+  /**
+   * 获取指定文件中的所有符号
+   */
+  async findSymbolsInFile(filePath: string): Promise<SymbolInfo[]> {
+    const index = await this.getIndex();
+    if (!index) return [];
+
+    const file = index.files.find(f => f.filePath === filePath);
+    return file?.symbols ?? [];
+  }
+
+  /**
+   * 按类型查找所有符号（如查找所有 class、所有 interface）
+   */
+  async findSymbolsByKind(kind: SymbolInfo['kind']): Promise<SymbolSearchResult[]> {
+    const index = await this.getIndex();
+    if (!index) return [];
+
+    const results: SymbolSearchResult[] = [];
+
+    for (const file of index.files) {
+      for (const symbol of file.symbols) {
+        if (symbol.kind === kind) {
+          results.push({
+            filePath: file.filePath,
+            symbol,
+            score: 1.0,
+          });
+        }
+      }
+    }
+
+    return results;
+  }
+
+  /**
+   * 获取指定符号的依赖关系（谁依赖了它，它依赖了谁）
+   *
+   * @param symbolName - 要查询的符号名称
+   * @returns 依赖关系信息
+   */
+  async findDependencies(symbolName: string): Promise<{
+    /** 定义该符号的文件 */
+    definedIn: string[];
+    /** 依赖（导入）该符号的文件 */
+    usedBy: Array<{ filePath: string; importSource: string }>;
+  }> {
+    const index = await this.getIndex();
+    if (!index) return { definedIn: [], usedBy: [] };
+
+    const definedIn: string[] = [];
+    const usedBy: Array<{ filePath: string; importSource: string }> = [];
+
+    for (const file of index.files) {
+      // 检查定义
+      if (file.symbols.some(s => s.name === symbolName)) {
+        definedIn.push(file.filePath);
+      }
+
+      // 检查导入
+      if (file.dependencies) {
+        for (const dep of file.dependencies) {
+          if (dep.importedNames.includes(symbolName)) {
+            usedBy.push({ filePath: file.filePath, importSource: dep.source });
+          }
+        }
+      }
+    }
+
+    return { definedIn, usedBy };
+  }
+
+  /**
+   * 获取指定文件的依赖列表
+   */
+  async getFileDependencies(filePath: string): Promise<FileDependency[]> {
+    const index = await this.getIndex();
+    if (!index) return [];
+
+    const file = index.files.find(f => f.filePath === filePath);
+    return file?.dependencies ?? [];
+  }
+
+  /**
+   * 从文件内容中提取依赖关系（import 声明）
+   */
+  extractDependencies(content: string, ext: string): FileDependency[] {
+    switch (ext) {
+      case '.ts':
+      case '.tsx':
+      case '.js':
+      case '.jsx':
+        return this.extractTSDependencies(content);
+      case '.py':
+        return this.extractPythonDependencies(content);
+      case '.go':
+        return this.extractGoDependencies(content);
+      default:
+        return [];
+    }
+  }
+
+  /** 提取 TS/JS 的 import 声明 */
+  private extractTSDependencies(content: string): FileDependency[] {
+    const deps: FileDependency[] = [];
+    const lines = content.split('\n');
+
+    for (const line of lines) {
+      // import { Foo, Bar } from './module'
+      const namedImport = line.match(
+        /^import\s+(?:type\s+)?(?:(\w+)\s*,?\s*)?(?:\{([^}]+)\})?\s+from\s+['"]([^'"]+)['"]/,
+      );
+      if (namedImport) {
+        const defaultName = namedImport[1];
+        const namedStr = namedImport[2] ?? '';
+        const source = namedImport[3];
+        const importedNames = namedStr
+          .split(',')
+          .map(s => s.trim().replace(/\s+as\s+\w+$/, ''))
+          .filter(Boolean);
+        if (defaultName) importedNames.push(defaultName);
+
+        deps.push({
+          source,
+          importedNames,
+          hasDefault: !!defaultName,
+          hasNamespace: false,
+        });
+        continue;
+      }
+
+      // import * as Foo from './module'
+      const nsImport = line.match(/^import\s+\*\s+as\s+(\w+)\s+from\s+['"]([^'"]+)['"]/);
+      if (nsImport) {
+        deps.push({
+          source: nsImport[2],
+          importedNames: [nsImport[1]],
+          hasDefault: false,
+          hasNamespace: true,
+        });
+        continue;
+      }
+
+      // import './module' (side-effect import)
+      const sideEffectImport = line.match(/^import\s+['"]([^'"]+)['"]/);
+      if (sideEffectImport) {
+        deps.push({
+          source: sideEffectImport[1],
+          importedNames: [],
+          hasDefault: false,
+          hasNamespace: false,
+        });
+        continue;
+      }
+    }
+
+    return deps;
+  }
+
+  /** 提取 Python 的 import 声明 */
+  private extractPythonDependencies(content: string): FileDependency[] {
+    const deps: FileDependency[] = [];
+    const lines = content.split('\n');
+
+    for (const line of lines) {
+      // from module import Foo, Bar
+      const fromImport = line.match(/^from\s+(\S+)\s+import\s+(.+)/);
+      if (fromImport) {
+        const source = fromImport[1];
+        const names = fromImport[2].split(',').map(s => s.trim().replace(/\s+as\s+\w+$/, '')).filter(Boolean);
+        deps.push({
+          source,
+          importedNames: names,
+          hasDefault: false,
+          hasNamespace: false,
+        });
+        continue;
+      }
+
+      // import module
+      const simpleImport = line.match(/^import\s+(\S+)(?:\s+as\s+\w+)?$/);
+      if (simpleImport) {
+        deps.push({
+          source: simpleImport[1],
+          importedNames: [simpleImport[1]],
+          hasDefault: false,
+          hasNamespace: true,
+        });
+        continue;
+      }
+    }
+
+    return deps;
+  }
+
+  /** 提取 Go 的 import 声明 */
+  private extractGoDependencies(content: string): FileDependency[] {
+    const deps: FileDependency[] = [];
+
+    // 单行 import
+    const singleImports = content.matchAll(/^import\s+"([^"]+)"/gm);
+    for (const m of singleImports) {
+      deps.push({
+        source: m[1],
+        importedNames: [m[1].split('/').pop() ?? m[1]],
+        hasDefault: false,
+        hasNamespace: true,
+      });
+    }
+
+    // 多行 import (...)
+    const blockMatch = content.match(/import\s*\(([\s\S]*?)\)/);
+    if (blockMatch) {
+      const lines = blockMatch[1].split('\n');
+      for (const line of lines) {
+        const impMatch = line.match(/^\s*(?:(\w+)\s+)?"([^"]+)"/);
+        if (impMatch) {
+          const alias = impMatch[1];
+          const source = impMatch[2];
+          deps.push({
+            source,
+            importedNames: [alias ?? source.split('/').pop() ?? source],
+            hasDefault: false,
+            hasNamespace: true,
+          });
+        }
+      }
+    }
+
+    return deps;
+  }
+
+  // ── 内部辅助 ────────────────────────────────────────────────
+
+  /** 计算符号名与查询的匹配分数 */
+  private calculateMatchScore(symbolName: string, lowerQuery: string): number {
+    const lowerName = symbolName.toLowerCase();
+
+    // 精确匹配
+    if (lowerName === lowerQuery) return 1.0;
+    // 前缀匹配
+    if (lowerName.startsWith(lowerQuery)) return 0.9;
+    // 后缀匹配
+    if (lowerName.endsWith(lowerQuery)) return 0.7;
+    // 子串匹配
+    if (lowerName.includes(lowerQuery)) return 0.5;
+    // 查询是子串匹配
+    if (lowerQuery.includes(lowerName)) return 0.3;
+    // 不匹配
+    return 0;
   }
 
   /**

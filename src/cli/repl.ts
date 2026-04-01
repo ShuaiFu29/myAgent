@@ -64,6 +64,8 @@ import { buildPlanPrompt as _buildPlanPrompt, parsePlanSteps as _parsePlanSteps 
 import type { PluginManager } from '../core/plugin-system.js';
 import type { ModelRouter } from '../llm/model-router.js';
 import type { AutoUpdater } from '../core/auto-updater.js';
+import type { CircuitBreakerRegistry } from '../core/circuit-breaker.js';
+import type { TokenAnalytics } from '../core/token-analytics.js';
 // 向后兼容 re-export（外部代码可能从 repl.ts 导入这些符号）
 export { createTerminalCallbacks } from './terminal-callbacks.js';
 export type { PlanStep } from './commands/plan-command.js';
@@ -127,6 +129,10 @@ export interface REPLOptions {
   modelRouter?: ModelRouter;
   /** 自动更新器 */
   autoUpdater?: AutoUpdater;
+  /** 断路器注册表 */
+  circuitBreaker?: CircuitBreakerRegistry;
+  /** Token 使用分析器 */
+  tokenAnalytics?: TokenAnalytics;
   /**
    * REPL 就绪回调（start() 进入主循环后触发）。
    * 返回一个 queueMessage 函数，调用方可用它安全地向 REPL 推送后台通知，
@@ -152,6 +158,8 @@ export class REPL {
     'init', 'save', 'sessions', 'tasks', 'cost', 'doctor',
     // 扩展
     'plugin', 'plugins', 'route', 'update',
+    // 分析 & 健壮性
+    'tokens', 'circuit',
   ]);
 
   /**
@@ -196,6 +204,8 @@ export class REPL {
   private pluginManager?: PluginManager;
   private modelRouter?: ModelRouter;
   private autoUpdater?: AutoUpdater;
+  private circuitBreaker?: CircuitBreakerRegistry;
+  private tokenAnalytics?: TokenAnalytics;
   private contextRefParser: ContextRefParser;
   private completer: ReturnType<typeof createCompleter>;
   private inputHistory = new InputHistory();
@@ -241,6 +251,8 @@ export class REPL {
     this.pluginManager = options.pluginManager;
     this.modelRouter = options.modelRouter;
     this.autoUpdater = options.autoUpdater;
+    this.circuitBreaker = options.circuitBreaker;
+    this.tokenAnalytics = options.tokenAnalytics;
     this.onReady = options.onReady;
     this.contextRefParser = new ContextRefParser({ workingDir: process.cwd() });
 
@@ -619,6 +631,14 @@ export class REPL {
       case '/update':
         await this.handleUpdate();
         return 'async_handled';
+
+      case '/tokens':
+        this.handleTokensCommand();
+        return 'handled';
+
+      case '/circuit':
+        this.handleCircuitCommand(parts.slice(1));
+        return 'handled';
 
       default:
         // eslint-disable-next-line no-console
@@ -1310,6 +1330,60 @@ export class REPL {
       // eslint-disable-next-line no-console
       console.log(chalk.red(`  ✗ ${updateResult.message}`));
     }
+  }
+
+  // ── Token 分析命令 ─────────────────────────────────────────────────
+
+  /** 处理 /tokens 命令 — 显示 Token 使用分析报告 */
+  private handleTokensCommand(): void {
+    if (!this.tokenAnalytics) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.yellow('  Token 分析器未初始化'));
+      return;
+    }
+
+    const report = this.tokenAnalytics.formatReport();
+    // eslint-disable-next-line no-console
+    console.log(report);
+  }
+
+  // ── 断路器命令 ─────────────────────────────────────────────────────
+
+  /** 处理 /circuit 命令 — 显示断路器状态，支持 reset */
+  private handleCircuitCommand(args: string[]): void {
+    if (!this.circuitBreaker) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.yellow('  断路器未初始化'));
+      return;
+    }
+
+    const subCmd = args[0]?.toLowerCase();
+
+    if (subCmd === 'reset') {
+      const toolName = args[1];
+      if (toolName) {
+        this.circuitBreaker.reset(toolName);
+        // eslint-disable-next-line no-console
+        console.log(chalk.green(`  ✓ 已重置工具 "${toolName}" 的断路器`));
+      } else {
+        this.circuitBreaker.resetAll();
+        // eslint-disable-next-line no-console
+        console.log(chalk.green('  ✓ 已重置所有断路器'));
+      }
+      return;
+    }
+
+    // 默认：显示断路器状态报告
+    const report = this.circuitBreaker.formatReport();
+    // eslint-disable-next-line no-console
+    console.log(report);
+
+    // eslint-disable-next-line no-console
+    console.log(chalk.dim('  子命令:'));
+    // eslint-disable-next-line no-console
+    console.log(chalk.dim('    /circuit reset [tool]  重置指定或所有断路器'));
+    // eslint-disable-next-line no-console
+    console.log();
   }
 }
 
