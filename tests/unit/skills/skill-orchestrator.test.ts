@@ -245,7 +245,7 @@ describe('SkillOrchestrator', () => {
   describe('事件系统', () => {
     it('应该触发工作流开始事件', async () => {
       const callback = vi.fn();
-      orchestrator.on(callback);
+      orchestrator.onEvent(callback);
 
       const workflow: WorkflowDefinition = {
         id: 'event-workflow',
@@ -270,7 +270,7 @@ describe('SkillOrchestrator', () => {
 
     it('应该触发步骤完成事件', async () => {
       const callback = vi.fn();
-      orchestrator.on(callback);
+      orchestrator.onEvent(callback);
 
       const workflow: WorkflowDefinition = {
         id: 'step-event-workflow',
