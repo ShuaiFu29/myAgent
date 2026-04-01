@@ -6,13 +6,17 @@ on:
   pull_request:
     branches: [main]
 
+# 强制 GitHub Actions 使用 Node.js 24 运行时，避免 Node.js 20 deprecation 警告
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   check:
     name: Check (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [20, 22]
+        node-version: [22, 24]
 
     steps:
       - name: Checkout
@@ -70,7 +74,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -98,7 +102,7 @@ jobs:
   #     - uses: pnpm/action-setup@v4
   #       with: { version: 9 }
   #     - uses: actions/setup-node@v4
-  #       with: { node-version: 20, cache: 'pnpm', registry-url: 'https://registry.npmjs.org' }
+  #       with: { node-version: 22, cache: 'pnpm', registry-url: 'https://registry.npmjs.org' }
   #     - run: pnpm install --frozen-lockfile && pnpm build
   #     - run: pnpm publish --no-git-checks
   #       env: { NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}' }
