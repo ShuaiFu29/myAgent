@@ -335,9 +335,9 @@ describe('AgentLoop', () => {
   it('达到最大迭代次数应强制停止', async () => {
     toolRegistry.register(createEchoTool());
 
-    // LLM 一直调用工具不停
-    const infiniteResponses = Array.from({ length: 5 }, () =>
-      toolCallResponse([{ name: 'echo', args: { message: 'loop' } }]),
+    // LLM 一直调用工具不停（每次参数不同以避免死循环检测）
+    const infiniteResponses = Array.from({ length: 5 }, (_, i) =>
+      toolCallResponse([{ name: 'echo', args: { message: `loop-${i}` } }]),
     );
 
     const provider = createSequentialProvider(infiniteResponses);

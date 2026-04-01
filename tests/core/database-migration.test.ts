@@ -2,14 +2,31 @@
  * 数据库迁移单元测试
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterAll } from 'vitest';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import * as os from 'node:os';
 import { DatabaseMigration, predefinedMigrations } from '../../src/core/database-migration.js';
+
+// 使用临时目录避免污染真实的 ~/.my-agent/migrations.json
+const tmpDir = path.join(os.tmpdir(), `migration-test-${Date.now()}`);
 
 describe('DatabaseMigration', () => {
   let migration: DatabaseMigration;
 
   beforeEach(() => {
-    migration = new DatabaseMigration();
+    // 每个测试使用独立的历史文件，确保测试间隔离
+    const historyPath = path.join(tmpDir, `migrations-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+    migration = new DatabaseMigration({ historyPath });
+  });
+
+  afterAll(() => {
+    // 清理临时目录
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {
+      // ignore
+    }
   });
 
   describe('迁移注册', () => {
@@ -57,7 +74,7 @@ describe('DatabaseMigration', () => {
       migration.registerMigration(predefinedMigrations.v1_initializeDatabase);
       migration.registerMigration(predefinedMigrations.v2_addSessionMetadata);
 
-      const data = { sessions: [] };
+      const data = { sessions: [{ id: 'test-session', name: 'Test' }] };
       const result = await migration.migrate(data);
 
       expect(migration.getCurrentVersion()).toBe(2);

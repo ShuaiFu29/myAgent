@@ -136,7 +136,7 @@ export class ProgressTracker {
    * 获取进度信息
    */
   getProgress(): ProgressInfo {
-    const elapsedMs = Date.now() - this.startTime;
+    const elapsedMs = this.startTime === 0 ? 0 : Date.now() - this.startTime;
     const percentage = (this.current / this.total) * 100;
 
     // 计算进度条
