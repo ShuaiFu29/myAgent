@@ -835,7 +835,10 @@ export async function collectStreamResponse(
 
   for await (const chunk of stream) {
     if (chunk.textDelta) {
-      content += chunk.textDelta;
+      // thinking 内容不累加到 content（不进入上下文），仅通过回调展示给用户
+      if (!chunk.isThinking) {
+        content += chunk.textDelta;
+      }
       onTextChunk?.(chunk.textDelta);
     }
 

@@ -277,13 +277,13 @@ export class AnthropicProvider implements LLMProvider {
           case 'content_block_delta': {
             const delta = event.delta;
             if (delta.type === 'text_delta') {
+              chunk.textDelta = delta.text;
               if (isThinking) {
-                chunk.textDelta = delta.text;
                 chunk.isThinking = true;
-              } else {
-                chunk.textDelta = delta.text;
               }
             } else if (delta.type === 'thinking_delta') {
+              // thinking 内容用 textDelta 传递但标记 isThinking=true，
+              // collectStreamResponse 会跳过 isThinking 的内容
               chunk.textDelta = delta.thinking;
               chunk.isThinking = true;
             } else if (delta.type === 'input_json_delta') {
