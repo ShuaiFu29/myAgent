@@ -10,6 +10,8 @@
  *   /branch delete <名称>      — 删除分支
  */
 
+/* eslint-disable no-console */
+
 import chalk from 'chalk';
 import type { CommandContext } from './context.js';
 import { BranchManager } from '../../core/branch-manager.js';

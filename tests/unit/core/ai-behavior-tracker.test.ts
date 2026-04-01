@@ -243,8 +243,8 @@ describe('AIBehaviorTracker', () => {
   describe('exportSessionData', () => {
     it('should export all session data', () => {
       const id1 = tracker.recordAction(AIActionType.THINKING, 'T1', {});
-      const decisionId = tracker.recordDecision('Q?', [], 'opt', 'R', 80);
-      const thinkingId = tracker.recordThinking('Topic', [], 'Conclusion', 75);
+      tracker.recordDecision('Q?', [], 'opt', 'R', 80);
+      tracker.recordThinking('Topic', [], 'Conclusion', 75);
 
       const exported = tracker.exportSessionData();
       expect(exported.sessionId).toBeDefined();

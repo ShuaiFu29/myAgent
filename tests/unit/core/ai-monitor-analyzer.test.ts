@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { AIBehaviorTracker, AIActionType, ActionPriority } from '../../../src/core/ai-behavior-tracker';
+import { AIBehaviorTracker, AIActionType } from '../../../src/core/ai-behavior-tracker';
 import { AIMonitorAnalyzer } from '../../../src/core/ai-monitor-analyzer';
 
 describe('AIMonitorAnalyzer', () => {
@@ -56,7 +56,7 @@ describe('AIMonitorAnalyzer', () => {
 
   describe('analyzeDecision', () => {
     it('should analyze high confidence decision', () => {
-      const decisionId = tracker.recordDecision(
+      tracker.recordDecision(
         'Which approach?',
         [
           { id: 'a', description: 'A', pros: ['Fast'], cons: [], score: 90 },
@@ -76,7 +76,7 @@ describe('AIMonitorAnalyzer', () => {
     });
 
     it('should identify low confidence decision', () => {
-      const decisionId = tracker.recordDecision(
+      tracker.recordDecision(
         'Which?',
         [
           { id: 'a', description: 'A', pros: [], cons: [], score: 50 },
@@ -95,7 +95,7 @@ describe('AIMonitorAnalyzer', () => {
     });
 
     it('should detect suboptimal choice', () => {
-      const decisionId = tracker.recordDecision(
+      tracker.recordDecision(
         'Which?',
         [
           { id: 'a', description: 'A', pros: [], cons: [], score: 60 },
@@ -116,7 +116,7 @@ describe('AIMonitorAnalyzer', () => {
 
   describe('analyzeThinking', () => {
     it('should analyze thinking process', () => {
-      const thinkingId = tracker.recordThinking(
+      tracker.recordThinking(
         'How to solve?',
         [
           { step: 1, description: 'Analyze', conclusion: 'Problem is X' },
@@ -137,7 +137,7 @@ describe('AIMonitorAnalyzer', () => {
     });
 
     it('should identify shallow thinking', () => {
-      const thinkingId = tracker.recordThinking(
+      tracker.recordThinking(
         'Quick thought',
         [{ step: 1, description: 'Think' }],
         'Conclusion',

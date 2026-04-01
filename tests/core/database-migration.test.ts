@@ -84,7 +84,7 @@ describe('DatabaseMigration', () => {
       const data = { sessions: [] };
       await migration.migrate(data);
 
-      const rolled = await migration.rollback(data, 1);
+      await migration.rollback(data, 1);
       expect(migration.getCurrentVersion()).toBe(1);
     });
   });

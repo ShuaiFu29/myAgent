@@ -358,10 +358,8 @@ describe('formatWelcomeBanner', () => {
 // ──────────────────────────────────────────────────────────
 
 describe('StreamRenderer', () => {
-  let stdoutWrite: ReturnType<typeof vi.spyOn>;
-
   beforeEach(() => {
-    stdoutWrite = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   });
 
   afterEach(() => {
