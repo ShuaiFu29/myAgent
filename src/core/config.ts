@@ -3,13 +3,86 @@
  *
  * 优先级：CLI 参数 > 环境变量 > 持久化配置文件 > 默认值
  * 配置文件位于 ~/.my-agent/config.json
+ *
+ * 使用 Zod 进行运行时 schema 验证，确保配置合法性。
  */
 
 import * as dotenv from 'dotenv';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
+import { z } from 'zod';
 import type { AppConfig, ProviderConfig } from './types.js';
+
+// ── Zod Schema 定义 ─────────────────────────────────────────────
+
+/** Provider 配置 Schema */
+const ProviderConfigSchema = z.object({
+  apiKey: z.string().optional(),
+  baseURL: z.string().url('baseURL 必须是合法的 URL 地址').optional(),
+  model: z.string().min(1, '模型名称不能为空').optional(),
+  type: z.enum(['openai-compat', 'anthropic']).optional(),
+  enableThinking: z.boolean().optional(),
+  thinkingBudget: z.number().int().positive('thinkingBudget 必须为正整数').optional(),
+});
+
+/** 持久化配置文件 Schema */
+const PersistedConfigSchema = z.object({
+  provider: z.string().min(1).optional(),
+  providers: z.record(z.string(), ProviderConfigSchema).optional(),
+  autoApprove: z.boolean().optional(),
+  maxIterations: z
+    .number()
+    .int()
+    .min(1, '最大迭代次数至少为 1')
+    .max(500, '最大迭代次数不能超过 500')
+    .optional(),
+  allowParallelTools: z.boolean().optional(),
+});
+
+/** AppConfig Schema（最终合并后的完整配置） */
+const AppConfigSchema = z.object({
+  provider: z.string().min(1, 'Provider 名称不能为空'),
+  providers: z.record(
+    z.string(),
+    z.object({
+      apiKey: z.string(),
+      baseURL: z.string(),
+      model: z.string(),
+      type: z.enum(['openai-compat', 'anthropic']).optional(),
+      enableThinking: z.boolean().optional(),
+      thinkingBudget: z.number().optional(),
+    }),
+  ),
+  autoApprove: z.boolean(),
+  maxIterations: z.number().int().min(1).max(500),
+  allowParallelTools: z.boolean().optional(),
+});
+
+/** 配置验证错误 */
+export class ConfigValidationError extends Error {
+  constructor(
+    message: string,
+    public readonly issues: z.ZodIssue[],
+  ) {
+    super(message);
+    this.name = 'ConfigValidationError';
+  }
+
+  /** 返回用户友好的错误描述 */
+  toUserMessage(): string {
+    const details = this.issues
+      .map((issue) => {
+        const pathStr =
+          issue.path.length > 0 ? `  配置项 "${issue.path.join('.')}"：` : '  ';
+        return `${pathStr}${issue.message}`;
+      })
+      .join('\n');
+    return `配置文件校验失败，请检查 ~/.my-agent/config.json：\n${details}`;
+  }
+}
+
+// ── 常量 ──────────────────────────────────────────────────────
 
 /** 配置文件目录 */
 const CONFIG_DIR = path.join(os.homedir(), '.my-agent');
@@ -95,16 +168,31 @@ interface PersistedConfig {
 }
 
 /**
- * 加载持久化配置文件
+ * 加载并校验持久化配置文件
+ *
+ * 如果配置格式不合法，会输出友好的校验错误提示并返回空配置（安全降级）。
  */
 export function loadPersistedConfig(): PersistedConfig {
   try {
     if (fs.existsSync(CONFIG_FILE)) {
       const content = fs.readFileSync(CONFIG_FILE, 'utf-8');
-      return JSON.parse(content) as PersistedConfig;
+      const raw = JSON.parse(content);
+
+      // 使用 Zod 校验
+      const result = PersistedConfigSchema.safeParse(raw);
+      if (!result.success) {
+        const error = new ConfigValidationError(
+          '配置文件校验失败',
+          result.error.issues,
+        );
+        // eslint-disable-next-line no-console
+        console.warn(`\n⚠ ${error.toUserMessage()}\n已使用默认配置启动。\n`);
+        return {};
+      }
+      return result.data as PersistedConfig;
     }
   } catch {
-    // 配置文件损坏，忽略
+    // 配置文件损坏（JSON 解析失败等），安全降级
   }
   return {};
 }
@@ -174,8 +262,11 @@ function resolveProviderConfig(
 /**
  * 加载并合并配置
  *
+ * 合并后会通过 Zod 校验最终配置的合法性。
+ *
  * @param cliOptions - CLI 传入的选项
  * @returns 合并后的完整配置
+ * @throws ConfigValidationError 当最终配置不合法时
  */
 export function loadConfig(cliOptions: CLIOptions = {}): AppConfig {
   // 加载 .env 文件
@@ -216,6 +307,12 @@ export function loadConfig(cliOptions: CLIOptions = {}): AppConfig {
   // 解析当前 provider 的配置
   config.providers[providerName] = resolveProviderConfig(providerName, persisted, cliOptions);
 
+  // 最终 Schema 校验
+  const result = AppConfigSchema.safeParse(config);
+  if (!result.success) {
+    throw new ConfigValidationError('配置校验失败', result.error.issues);
+  }
+
   return config;
 }
 
@@ -223,11 +320,21 @@ export function loadConfig(cliOptions: CLIOptions = {}): AppConfig {
 export function getActiveProviderConfig(config: AppConfig) {
   const providerConfig = config.providers[config.provider];
   if (!providerConfig) {
-    throw new Error(`未找到 Provider 配置: ${config.provider}`);
+    throw new Error(
+      `未找到 Provider "${config.provider}" 的配置。\n` +
+      `可用的 Provider：${Object.keys(BUILTIN_PROVIDERS).join(', ')}\n` +
+      `请通过 -p <provider> 参数或 ~/.my-agent/config.json 指定正确的 Provider。`,
+    );
   }
   if (!providerConfig.apiKey) {
     throw new Error(
-      `API Key 未配置。请设置环境变量 LLM_API_KEY 或通过 --api-key 参数传入。`,
+      `Provider "${config.provider}" 的 API Key 未配置。\n\n` +
+      `请通过以下任一方式设置：\n` +
+      `  1. 环境变量：export LLM_API_KEY=your-key\n` +
+      `  2. 命令行参数：my-agent -k your-key\n` +
+      `  3. .env 文件：LLM_API_KEY=your-key\n` +
+      `  4. 配置文件：~/.my-agent/config.json\n` +
+      `  5. 运行 my-agent 后使用 /init 向导配置`,
     );
   }
   return providerConfig;

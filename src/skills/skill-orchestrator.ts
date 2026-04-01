@@ -1,9 +1,13 @@
 /**
  * Skill 组合编排系统
- * 支持 Skill 工作流定义、条件执行、并行执行和错误处理
+ *
+ * 支持 Skill 工作流定义、条件执行、并行执行和错误处理。
+ * 提供内置工作流模板和 Zod Schema 验证。
  */
 
 import { EventEmitter } from 'events';
+import { z } from 'zod';
+import { getLogger } from '../core/structured-logger.js';
 
 /**
  * 工作流步骤接口
@@ -106,6 +110,201 @@ export type OrchestratorEventCallback = (event: OrchestratorEventType, data: any
  */
 export type SkillExecutor = (inputs: Record<string, any>, context: WorkflowContext) => Promise<any>;
 
+// ── Zod Schema 验证 ─────────────────────────────────────────────
+
+/** 重试策略 Schema */
+const RetryPolicySchema = z.object({
+  maxRetries: z.number().int().min(0).max(10),
+  delayMs: z.number().int().min(100).max(60_000),
+  backoffMultiplier: z.number().min(1).max(5).optional(),
+});
+
+/** 工作流步骤 Schema */
+const WorkflowStepSchema = z.object({
+  id: z.string().min(1, '步骤 ID 不能为空'),
+  skillId: z.string().min(1, 'Skill ID 不能为空'),
+  name: z.string().min(1, '步骤名称不能为空'),
+  description: z.string().optional(),
+  inputs: z.record(z.string(), z.any()).optional(),
+  retryPolicy: RetryPolicySchema.optional(),
+  timeout: z.number().int().min(1000).max(600_000).optional(),
+  parallel: z.boolean().optional(),
+  dependsOn: z.array(z.string()).optional(),
+});
+
+/** 工作流定义 Schema */
+const WorkflowDefinitionSchema = z.object({
+  id: z.string().min(1, '工作流 ID 不能为空'),
+  name: z.string().min(1, '工作流名称不能为空'),
+  description: z.string().optional(),
+  version: z.string().regex(/^\d+\.\d+\.\d+$/, '版本号格式应为 x.y.z'),
+  steps: z.array(WorkflowStepSchema).min(1, '工作流至少需要一个步骤'),
+  variables: z.record(z.string(), z.any()).optional(),
+  timeout: z.number().int().min(1000).optional(),
+  maxConcurrency: z.number().int().min(1).max(20).optional(),
+});
+
+/** 工作流验证错误 */
+export class WorkflowValidationError extends Error {
+  constructor(
+    message: string,
+    public readonly issues: z.ZodIssue[],
+  ) {
+    super(message);
+    this.name = 'WorkflowValidationError';
+  }
+}
+
+// ── 内置工作流模板 ───────────────────────────────────────────────
+
+/**
+ * 内置工作流模板工厂
+ *
+ * 提供常见开发场景的预定义工作流模板，降低使用门槛。
+ */
+export class WorkflowTemplates {
+  /**
+   * 代码审查工作流模板
+   *
+   * 步骤：读取文件 → 分析代码 → 生成审查报告
+   */
+  static codeReview(options: {
+    targetPath: string;
+    reviewFocus?: string[];
+  }): WorkflowDefinition {
+    return {
+      id: `code-review-${Date.now()}`,
+      name: '代码审查工作流',
+      description: `对 ${options.targetPath} 进行代码审查`,
+      version: '1.0.0',
+      steps: [
+        {
+          id: 'read-files',
+          skillId: 'file-analysis',
+          name: '读取目标文件',
+          inputs: { path: options.targetPath },
+        },
+        {
+          id: 'analyze-code',
+          skillId: 'code-review',
+          name: '代码分析',
+          dependsOn: ['read-files'],
+          inputs: {
+            content: '$read-files',
+            focus: options.reviewFocus ?? ['quality', 'security', 'performance'],
+          },
+        },
+        {
+          id: 'generate-report',
+          skillId: 'report-generator',
+          name: '生成审查报告',
+          dependsOn: ['analyze-code'],
+          inputs: { analysis: '$analyze-code' },
+        },
+      ],
+    };
+  }
+
+  /**
+   * Git 工作流模板
+   *
+   * 步骤：检查状态 → 暂存变更 → 提交
+   */
+  static gitCommitFlow(options: {
+    message: string;
+    files?: string[];
+  }): WorkflowDefinition {
+    return {
+      id: `git-commit-${Date.now()}`,
+      name: 'Git 提交工作流',
+      description: `提交变更: ${options.message}`,
+      version: '1.0.0',
+      steps: [
+        {
+          id: 'check-status',
+          skillId: 'git-workflow',
+          name: '检查 Git 状态',
+          inputs: { action: 'status' },
+        },
+        {
+          id: 'stage-files',
+          skillId: 'git-workflow',
+          name: '暂存文件',
+          dependsOn: ['check-status'],
+          inputs: {
+            action: 'add',
+            files: options.files ?? ['.'],
+          },
+        },
+        {
+          id: 'commit',
+          skillId: 'git-workflow',
+          name: '创建提交',
+          dependsOn: ['stage-files'],
+          inputs: {
+            action: 'commit',
+            message: options.message,
+          },
+        },
+      ],
+    };
+  }
+
+  /**
+   * 文件批量处理工作流模板
+   *
+   * 步骤：扫描文件 → 并行处理 → 汇总结果
+   */
+  static batchFileProcess(options: {
+    pattern: string;
+    processorSkillId: string;
+    processorInputs?: Record<string, any>;
+  }): WorkflowDefinition {
+    return {
+      id: `batch-process-${Date.now()}`,
+      name: '批量文件处理工作流',
+      description: `批量处理匹配 ${options.pattern} 的文件`,
+      version: '1.0.0',
+      steps: [
+        {
+          id: 'scan-files',
+          skillId: 'file-analysis',
+          name: '扫描目标文件',
+          inputs: { pattern: options.pattern },
+        },
+        {
+          id: 'process-files',
+          skillId: options.processorSkillId,
+          name: '处理文件',
+          dependsOn: ['scan-files'],
+          parallel: true,
+          inputs: {
+            files: '$scan-files',
+            ...options.processorInputs,
+          },
+        },
+        {
+          id: 'summarize',
+          skillId: 'report-generator',
+          name: '汇总结果',
+          dependsOn: ['process-files'],
+          inputs: { results: '$process-files' },
+        },
+      ],
+      maxConcurrency: 5,
+    };
+  }
+
+  /** 列出所有可用的模板 */
+  static list(): Array<{ name: string; description: string }> {
+    return [
+      { name: 'codeReview', description: '代码审查工作流：读取文件 → 分析代码 → 生成报告' },
+      { name: 'gitCommitFlow', description: 'Git 提交工作流：检查状态 → 暂存 → 提交' },
+      { name: 'batchFileProcess', description: '批量文件处理：扫描 → 并行处理 → 汇总' },
+    ];
+  }
+}
+
 /**
  * Skill 组合编排类
  */
@@ -115,6 +314,7 @@ export class SkillOrchestrator extends EventEmitter {
   private skillExecutors: Map<string, SkillExecutor> = new Map();
   private eventCallbacks: OrchestratorEventCallback[] = [];
   private runningExecutions: Set<string> = new Set();
+  private logger = getLogger('SkillOrchestrator');
 
   constructor() {
     super();
@@ -158,10 +358,78 @@ export class SkillOrchestrator extends EventEmitter {
   }
 
   /**
-   * 定义工作流
+   * 定义工作流（自动进行 Schema 验证）
+   *
+   * @throws WorkflowValidationError 当工作流定义不合法时
    */
   public defineWorkflow(workflow: WorkflowDefinition): void {
+    // Zod 验证
+    const result = WorkflowDefinitionSchema.safeParse(workflow);
+    if (!result.success) {
+      throw new WorkflowValidationError(
+        `工作流 "${workflow.id || '(unnamed)'}" 定义不合法`,
+        result.error.issues,
+      );
+    }
+
+    // 依赖关系验证：确保 dependsOn 引用的步骤存在
+    const stepIds = new Set(workflow.steps.map((s) => s.id));
+    for (const step of workflow.steps) {
+      if (step.dependsOn) {
+        for (const depId of step.dependsOn) {
+          if (!stepIds.has(depId)) {
+            throw new WorkflowValidationError(
+              `步骤 "${step.id}" 依赖的步骤 "${depId}" 不存在`,
+              [{ code: 'custom', path: ['steps', step.id, 'dependsOn'], message: `依赖 "${depId}" 未定义` }],
+            );
+          }
+        }
+      }
+    }
+
+    // 步骤 ID 唯一性检查
+    if (stepIds.size !== workflow.steps.length) {
+      throw new WorkflowValidationError(
+        `工作流 "${workflow.id}" 中存在重复的步骤 ID`,
+        [{ code: 'custom', path: ['steps'], message: '步骤 ID 必须唯一' }],
+      );
+    }
+
+    this.logger.info('Workflow defined', { id: workflow.id, name: workflow.name, stepCount: workflow.steps.length });
     this.workflows.set(workflow.id, workflow);
+  }
+
+  /**
+   * 从模板创建并注册工作流
+   *
+   * @param templateName - 模板名称（codeReview / gitCommitFlow / batchFileProcess）
+   * @param options - 模板参数
+   * @returns 创建的工作流定义
+   */
+  public defineWorkflowFromTemplate(
+    templateName: string,
+    options: Record<string, any>,
+  ): WorkflowDefinition {
+    let workflow: WorkflowDefinition;
+
+    switch (templateName) {
+      case 'codeReview':
+        workflow = WorkflowTemplates.codeReview(options as any);
+        break;
+      case 'gitCommitFlow':
+        workflow = WorkflowTemplates.gitCommitFlow(options as any);
+        break;
+      case 'batchFileProcess':
+        workflow = WorkflowTemplates.batchFileProcess(options as any);
+        break;
+      default:
+        throw new Error(
+          `未知的工作流模板 "${templateName}"。可用模板：${WorkflowTemplates.list().map((t) => t.name).join(', ')}`,
+        );
+    }
+
+    this.defineWorkflow(workflow);
+    return workflow;
   }
 
   /**
@@ -180,8 +448,12 @@ export class SkillOrchestrator extends EventEmitter {
   ): Promise<WorkflowExecutionResult> {
     const workflow = this.workflows.get(workflowId);
     if (!workflow) {
-      throw new Error(`Workflow ${workflowId} not found`);
+      throw new Error(
+        `工作流 "${workflowId}" 未找到。\n` +
+        `已注册的工作流：${this.workflows.size > 0 ? Array.from(this.workflows.keys()).join(', ') : '(无)'}`,
+      );
     }
+    this.logger.info('Workflow execution starting', { workflowId, stepCount: workflow.steps.length });
 
     const executionId = this.generateExecutionId();
     const context: WorkflowContext = {
@@ -210,12 +482,14 @@ export class SkillOrchestrator extends EventEmitter {
       result.status = 'completed';
       result.endTime = new Date();
       result.duration = result.endTime.getTime() - result.startTime.getTime();
+      this.logger.info('Workflow completed', { workflowId, executionId, durationMs: result.duration });
       this.emitEvent('workflow-completed', { workflowId, executionId, result });
     } catch (error) {
       result.status = 'failed';
       result.error = error instanceof Error ? error : new Error(String(error));
       result.endTime = new Date();
       result.duration = result.endTime.getTime() - result.startTime.getTime();
+      this.logger.error('Workflow failed', result.error, { workflowId, executionId });
       this.emitEvent('workflow-failed', { workflowId, executionId, error });
     } finally {
       this.runningExecutions.delete(executionId);
@@ -296,7 +570,10 @@ export class SkillOrchestrator extends EventEmitter {
 
         const executor = this.skillExecutors.get(step.skillId);
         if (!executor) {
-          throw new Error(`Skill executor for ${step.skillId} not found`);
+          throw new Error(
+            `步骤 "${step.name}" 需要的 Skill "${step.skillId}" 未注册。\n` +
+            `请先通过 orchestrator.registerSkillExecutor('${step.skillId}', executor) 注册。`,
+          );
         }
 
         const stepStartTime = Date.now();

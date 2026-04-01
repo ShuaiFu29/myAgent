@@ -6,6 +6,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import * as os from 'os';
 
 /** 日志级别 */
 export enum LogLevel {
@@ -358,4 +359,53 @@ export class LogManager {
       logger.setMinLevel(level);
     }
   }
+
+  /**
+   * 初始化全局日志系统
+   *
+   * 在应用启动时调用一次，配置日志输出目标和级别。
+   * 默认将日志写入 ~/.my-agent/logs/agent.log。
+   *
+   * @param options.level - 最小日志级别，默认 INFO
+   * @param options.enableConsole - 是否同时输出到控制台（调试用），默认 false
+   * @param options.logDir - 日志目录，默认 ~/.my-agent/logs
+   */
+  initialize(options?: {
+    level?: LogLevel;
+    enableConsole?: boolean;
+    logDir?: string;
+  }): void {
+    const logDir = options?.logDir ?? path.join(os.homedir(), '.my-agent', 'logs');
+    const logFile = path.join(logDir, 'agent.log');
+
+    // 文件日志（始终启用）
+    this.addTarget(new FileLogTarget(logFile, {
+      maxFileSize: 5 * 1024 * 1024, // 5MB
+      maxBackups: 3,
+    }));
+
+    // 控制台日志（可选，仅调试时启用）
+    if (options?.enableConsole) {
+      this.addTarget(new ConsoleLogTarget());
+    }
+
+    // 设置全局日志级别
+    if (options?.level) {
+      this.setMinLevel(options.level);
+    }
+  }
+}
+
+/**
+ * 便捷函数：获取指定模块的 Logger 实例
+ *
+ * @example
+ * ```ts
+ * import { getLogger } from './structured-logger.js';
+ * const logger = getLogger('AgentLoop');
+ * logger.info('Agent loop started', { model: 'gpt-4o' });
+ * ```
+ */
+export function getLogger(module: string): StructuredLogger {
+  return LogManager.getInstance().getLogger(module);
 }

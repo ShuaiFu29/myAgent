@@ -58,6 +58,13 @@ import { CodeIndexer } from './core/code-indexer.js';
 import type { CodeIndex } from './core/code-indexer.js';
 import { readStdinPipe, createNonInteractiveCallbacks } from './cli/non-interactive.js';
 import { AIBehaviorTracker } from './core/ai-behavior-tracker.js';
+import { LogManager, LogLevel } from './core/structured-logger.js';
+
+// 初始化全局日志系统（写入 ~/.my-agent/logs/agent.log）
+LogManager.getInstance().initialize({
+  level: process.env.LOG_LEVEL === 'debug' ? LogLevel.DEBUG : LogLevel.INFO,
+  enableConsole: process.env.LOG_CONSOLE === 'true',
+});
 
 const program = new Command();
 
@@ -79,8 +86,30 @@ program
     try {
       await main(options);
     } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error(chalk.red(`启动失败: ${(error as Error).message}`));
+      const err = error as Error;
+      // 针对不同错误类型给出不同的友好提示
+      if (err.name === 'ConfigValidationError') {
+        // eslint-disable-next-line no-console
+        console.error(chalk.red(`\n  ❌ 配置错误\n`));
+        // eslint-disable-next-line no-console
+        console.error(chalk.yellow(`  ${err.message}`));
+        // eslint-disable-next-line no-console
+        console.error(chalk.dim(`\n  提示：运行 my-agent 后使用 /init 重新配置，或手动编辑 ~/.my-agent/config.json\n`));
+      } else if (err.message.includes('API Key')) {
+        // eslint-disable-next-line no-console
+        console.error(chalk.red(`\n  ❌ ${err.message}\n`));
+      } else {
+        // eslint-disable-next-line no-console
+        console.error(chalk.red(`\n  ❌ 启动失败: ${err.message}`));
+        // eslint-disable-next-line no-console
+        console.error(chalk.dim(`\n  如果问题持续出现，请尝试：`));
+        // eslint-disable-next-line no-console
+        console.error(chalk.dim(`    1. 检查网络连接`));
+        // eslint-disable-next-line no-console
+        console.error(chalk.dim(`    2. 运行 my-agent 后使用 /doctor 诊断`));
+        // eslint-disable-next-line no-console
+        console.error(chalk.dim(`    3. 删除 ~/.my-agent/config.json 重新配置\n`));
+      }
       process.exit(1);
     }
   });

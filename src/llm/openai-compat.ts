@@ -211,7 +211,7 @@ export class OpenAICompatProvider implements LLMProvider {
     return map[reason] ?? 'stop';
   }
 
-  /** 将 SDK 错误转换为 LLMError */
+  /** 将 SDK 错误转换为用户友好的 LLMError */
   private wrapError(error: unknown): LLMError {
     if (error instanceof LLMError) return error;
 
@@ -219,7 +219,9 @@ export class OpenAICompatProvider implements LLMProvider {
       const status = error.status;
       if (status === 401 || status === 403) {
         return new LLMError(
-          `认证失败: ${error.message}`,
+          `API Key 认证失败（HTTP ${status}）。\n` +
+          `请检查你的 API Key 是否正确、是否已过期，或者当前 Provider 是否匹配。\n` +
+          `设置方式：export LLM_API_KEY=your-key 或 my-agent -k your-key`,
           LLMErrorType.AUTH_ERROR,
           status,
           false,
@@ -227,7 +229,11 @@ export class OpenAICompatProvider implements LLMProvider {
       }
       if (status === 429) {
         return new LLMError(
-          `请求限流: ${error.message}`,
+          `API 请求频率超限（HTTP 429）。系统将自动重试。\n` +
+          `如果频繁出现，可以尝试：\n` +
+          `  • 切换到其他 Provider：/provider deepseek\n` +
+          `  • 等待一段时间后再继续\n` +
+          `  • 检查 API Key 的配额和用量`,
           LLMErrorType.RATE_LIMIT,
           status,
           true,
@@ -235,14 +241,16 @@ export class OpenAICompatProvider implements LLMProvider {
       }
       if (status && status >= 500) {
         return new LLMError(
-          `服务端错误: ${error.message}`,
+          `LLM 服务端出现错误（HTTP ${status}），系统将自动重试。\n` +
+          `如果持续出现，可以切换到其他 Provider：/provider deepseek`,
           LLMErrorType.SERVER_ERROR,
           status,
           true,
         );
       }
       return new LLMError(
-        `API 错误: ${error.message}`,
+        `LLM API 返回异常（HTTP ${status ?? '未知'}）：${error.message}\n` +
+        `请检查 Provider 配置是否正确。`,
         LLMErrorType.UNKNOWN,
         status ?? undefined,
         false,
@@ -252,13 +260,33 @@ export class OpenAICompatProvider implements LLMProvider {
     if (error instanceof Error) {
       // 网络 / 超时错误
       if (error.message.includes('timeout') || error.message.includes('ETIMEDOUT')) {
-        return new LLMError(error.message, LLMErrorType.NETWORK_ERROR, undefined, true);
+        return new LLMError(
+          `请求超时，LLM 服务响应过慢。系统将自动重试。\n` +
+          `如果使用本地模型（Ollama），请确认服务是否已启动。`,
+          LLMErrorType.NETWORK_ERROR,
+          undefined,
+          true,
+        );
       }
-      if (
-        error.message.includes('ECONNREFUSED') ||
-        error.message.includes('fetch failed')
-      ) {
-        return new LLMError(error.message, LLMErrorType.NETWORK_ERROR, undefined, true);
+      if (error.message.includes('ECONNREFUSED')) {
+        return new LLMError(
+          `无法连接到 LLM 服务（连接被拒绝）。\n` +
+          `请检查：\n` +
+          `  • 如果使用本地模型：确认 Ollama 是否已启动（ollama serve）\n` +
+          `  • 如果使用远程 API：检查网络连接和 Base URL 配置`,
+          LLMErrorType.NETWORK_ERROR,
+          undefined,
+          true,
+        );
+      }
+      if (error.message.includes('fetch failed') || error.message.includes('ENOTFOUND')) {
+        return new LLMError(
+          `网络连接失败，无法访问 LLM 服务。\n` +
+          `请检查网络连接是否正常，以及 API Base URL 是否正确。`,
+          LLMErrorType.NETWORK_ERROR,
+          undefined,
+          true,
+        );
       }
       return new LLMError(error.message, LLMErrorType.UNKNOWN);
     }

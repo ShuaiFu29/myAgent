@@ -9,6 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { Tool, ToolExecuteResult, JsonSchema } from '../core/types.js';
 import { PermissionLevel } from '../core/types.js';
+import { getLogger } from '../core/structured-logger.js';
 
 /** 单个 MCP Server 的配置 */
 export interface MCPServerConfig {
@@ -40,6 +41,7 @@ interface ConnectedServer {
  */
 export class MCPClientManager {
   private servers: Map<string, ConnectedServer> = new Map();
+  private logger = getLogger('MCPClient');
 
   /** 获取所有已连接 Server 暴露的工具 */
   getAllTools(): Tool[] {
@@ -87,6 +89,7 @@ export class MCPClientManager {
     );
 
     // 连接
+    this.logger.info('Connecting to MCP server', { name: config.name, command: config.command });
     await client.connect(transport);
 
     // 获取 Server 暴露的工具列表
@@ -97,6 +100,12 @@ export class MCPClientManager {
 
     // 存储
     this.servers.set(config.name, { config, client, transport, tools });
+
+    this.logger.info('MCP server connected', {
+      name: config.name,
+      toolCount: tools.length,
+      tools: tools.map((t) => t.name),
+    });
 
     return tools;
   }
@@ -110,8 +119,9 @@ export class MCPClientManager {
 
     try {
       await server.client.close();
-    } catch {
-      // 关闭失败不阻塞
+      this.logger.info('MCP server disconnected', { name });
+    } catch (error) {
+      this.logger.warn('MCP server disconnect failed', { name }, error instanceof Error ? error : undefined);
     }
 
     this.servers.delete(name);

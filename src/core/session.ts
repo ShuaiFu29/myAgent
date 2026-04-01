@@ -10,6 +10,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import type { Message } from './types.js';
 import { getTextContent } from './types.js';
+import { getLogger } from './structured-logger.js';
 
 /** 会话元数据 */
 export interface SessionMeta {
@@ -85,6 +86,7 @@ const DEFAULT_SESSIONS_DIR = path.join(os.homedir(), '.my-agent', 'sessions');
  */
 export class SessionManager {
   private sessionsDir: string;
+  private logger = getLogger('SessionManager');
 
   constructor(sessionsDir?: string) {
     this.sessionsDir = sessionsDir ?? DEFAULT_SESSIONS_DIR;
@@ -127,6 +129,7 @@ export class SessionManager {
     };
 
     await fs.writeFile(filePath, JSON.stringify(sessionData, null, 2), 'utf-8');
+    this.logger.info('Session saved', { id: data.id, messageCount: sessionData.messageCount });
     return filePath;
   }
 
@@ -138,8 +141,10 @@ export class SessionManager {
 
     try {
       const content = await fs.readFile(filePath, 'utf-8');
+      this.logger.info('Session loaded', { id: sessionId });
       return JSON.parse(content) as SessionData;
-    } catch {
+    } catch (error) {
+      this.logger.warn('Session load failed', { id: sessionId }, error instanceof Error ? error : undefined);
       return null;
     }
   }

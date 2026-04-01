@@ -29,7 +29,7 @@ import { type AIBehaviorTracker, AIActionType, ActionPriority } from './ai-behav
 import { ToolCache } from './tool-cache.js';
 import { ToolTimeoutController } from './tool-timeout.js';
 import { ErrorRecoveryManager } from './tool-error-recovery.js';
-import type { StructuredLogger } from './structured-logger.js';
+import { getLogger, type StructuredLogger } from './structured-logger.js';
 
 /** 工具结果超过此长度时自动截断（字符数） */
 const TOOL_RESULT_MAX_CHARS = 20_000;
@@ -117,7 +117,7 @@ export class AgentLoop {
     this.toolCache = deps.toolCache;
     this.toolTimeoutController = deps.toolTimeoutController;
     this.errorRecoveryManager = deps.errorRecoveryManager;
-    this.logger = deps.logger;
+    this.logger = deps.logger ?? getLogger('AgentLoop');
   }
 
   /**
@@ -131,6 +131,12 @@ export class AgentLoop {
     this.contextManager.addMessage({
       role: 'user',
       content: userMessage ?? '',
+    });
+
+    this.logger?.info('Agent loop started', {
+      model: this.config.model,
+      maxIterations: this.config.maxIterations,
+      toolCount: this.toolRegistry.getToolDefinitions().length,
     });
 
     // 记录是否已执行过工具（用于失败时的优雅降级）
@@ -238,12 +244,17 @@ export class AgentLoop {
       }
 
       // 超过最大迭代次数
+      this.logger?.warn('Agent loop reached max iterations', {
+        maxIterations: this.config.maxIterations,
+      });
       this.callbacks.onError(
         new Error(`达到最大迭代次数 (${this.config.maxIterations})，Agent 循环被强制停止`),
       );
       this.callbacks.onComplete();
     } catch (error) {
-      this.callbacks.onError(error instanceof Error ? error : new Error(String(error)));
+      const err = error instanceof Error ? error : new Error(String(error));
+      this.logger?.error('Agent loop failed with unhandled error', err);
+      this.callbacks.onError(err);
       this.callbacks.onComplete();
     }
   }
