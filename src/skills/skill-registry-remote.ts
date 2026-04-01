@@ -41,7 +41,7 @@ export interface SkillListResponse {
  * 远程 Skill 注册表类
  */
 export class RemoteSkillRegistry {
-  private requestCache: Map<string, { data: any; timestamp: number }> = new Map();
+  private requestCache: Map<string, { data: unknown; timestamp: number }> = new Map();
   private cacheTTL: number = 5 * 60 * 1000; // 5 分钟
 
   constructor(_config: RemoteRegistryConfig) {
@@ -376,8 +376,8 @@ export class RemoteSkillRegistry {
     path: string,
     options: {
       method: 'GET' | 'POST' | 'PUT' | 'DELETE';
-      params?: Record<string, any>;
-      body?: any;
+      params?: Record<string, unknown>;
+      body?: unknown;
     }
   ): Promise<RegistryResponse<T>> {
     // 这是一个模拟实现，实际应该使用真实的 HTTP 客户端
@@ -396,7 +396,7 @@ export class RemoteSkillRegistry {
           page: options.params?.page || 1,
           pageSize: options.params?.pageSize || 50,
           hasMore: false,
-        } as any,
+        } as T,
         timestamp: Date.now(),
       };
     }
@@ -404,7 +404,7 @@ export class RemoteSkillRegistry {
     if (path === '/skills/search') {
       return {
         success: true,
-        data: [] as any,
+        data: [] as T,
         timestamp: Date.now(),
       };
     }
@@ -424,7 +424,7 @@ export class RemoteSkillRegistry {
           rating: 4.0,
           downloads: 0,
           lastUpdated: new Date(),
-        } as any,
+        } as T,
         timestamp: Date.now(),
       };
     }
@@ -432,7 +432,7 @@ export class RemoteSkillRegistry {
     if (path.includes('/versions') && !path.includes('/download') && !path.includes('/dependencies')) {
       return {
         success: true,
-        data: ['1.0.0', '1.1.0', '2.0.0'] as any,
+        data: ['1.0.0', '1.1.0', '2.0.0'] as T,
         timestamp: Date.now(),
       };
     }
@@ -440,7 +440,7 @@ export class RemoteSkillRegistry {
     if (path.includes('/download')) {
       return {
         success: true,
-        data: { url: 'https://example.com/download/skill.tar.gz' } as any,
+        data: { url: 'https://example.com/download/skill.tar.gz' } as T,
         timestamp: Date.now(),
       };
     }
@@ -448,7 +448,7 @@ export class RemoteSkillRegistry {
     if (path.includes('/dependencies')) {
       return {
         success: true,
-        data: {} as any,
+        data: {} as T,
         timestamp: Date.now(),
       };
     }
@@ -456,7 +456,7 @@ export class RemoteSkillRegistry {
     if (path === '/skills/popular' || path === '/skills/latest' || path === '/skills/recommended') {
       return {
         success: true,
-        data: [] as any,
+        data: [] as T,
         timestamp: Date.now(),
       };
     }
@@ -464,7 +464,7 @@ export class RemoteSkillRegistry {
     if (path === '/categories' || path === '/tags') {
       return {
         success: true,
-        data: [] as any,
+        data: [] as T,
         timestamp: Date.now(),
       };
     }
@@ -495,7 +495,7 @@ export class RemoteSkillRegistry {
   /**
    * 设置缓存
    */
-  private setCache(key: string, data: any): void {
+  private setCache(key: string, data: unknown): void {
     this.requestCache.set(key, {
       data,
       timestamp: Date.now(),

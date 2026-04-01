@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * MCP Server 注册表
  * 管理 MCP Server 的生命周期和查询
@@ -36,7 +37,7 @@ export interface ServerEvent {
   type: 'connected' | 'disconnected' | 'error' | 'status-changed';
   serverId: string;
   timestamp: number;
-  data?: any;
+  data?: unknown;
 }
 
 /**
@@ -91,7 +92,7 @@ export class MCPServerRegistry {
   /**
    * 更新 Server 状态
    */
-  public updateServerStatus(id: string, status: ServerStatus, data?: any): boolean {
+  public updateServerStatus(id: string, status: ServerStatus, data?: Record<string, unknown>): boolean {
     const server = this.servers.get(id);
     if (!server) {
       return false;
@@ -106,8 +107,8 @@ export class MCPServerRegistry {
     } else if (status === ServerStatus.DISCONNECTED) {
       server.disconnectedAt = Date.now();
     } else if (status === ServerStatus.ERROR) {
-      server.errorMessage = data?.message;
-      server.lastConnectionError = data?.error;
+      server.errorMessage = data?.message as string | undefined;
+      server.lastConnectionError = data?.error as Error | undefined;
       server.connectionAttempts++;
     }
 

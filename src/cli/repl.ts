@@ -61,6 +61,9 @@ import { AIBehaviorTracker } from '../core/ai-behavior-tracker.js';
 import { printHelp } from './help.js';
 // handlePlan 内部使用的 plan 辅助函数（直接从源模块导入，避免与 re-export 冲突）
 import { buildPlanPrompt as _buildPlanPrompt, parsePlanSteps as _parsePlanSteps } from './commands/plan-command.js';
+import type { PluginManager } from '../core/plugin-system.js';
+import type { ModelRouter } from '../llm/model-router.js';
+import type { AutoUpdater } from '../core/auto-updater.js';
 // 向后兼容 re-export（外部代码可能从 repl.ts 导入这些符号）
 export { createTerminalCallbacks } from './terminal-callbacks.js';
 export type { PlanStep } from './commands/plan-command.js';
@@ -115,7 +118,15 @@ export interface REPLOptions {
     hasMemory: boolean;
     indexedFiles?: number;
     indexedSymbols?: number;
+    pluginCount?: number;
+    modelRouterEnabled?: boolean;
   };
+  /** 插件管理器 */
+  pluginManager?: PluginManager;
+  /** 智能模型路由器 */
+  modelRouter?: ModelRouter;
+  /** 自动更新器 */
+  autoUpdater?: AutoUpdater;
   /**
    * REPL 就绪回调（start() 进入主循环后触发）。
    * 返回一个 queueMessage 函数，调用方可用它安全地向 REPL 推送后台通知，
@@ -139,6 +150,8 @@ export class REPL {
     'run', 'plan', 'memory', 'mem', 'model', 'provider', 'providers', 'index', 'mcp',
     // 系统
     'init', 'save', 'sessions', 'tasks', 'cost', 'doctor',
+    // 扩展
+    'plugin', 'plugins', 'route', 'update',
   ]);
 
   /**
@@ -180,6 +193,9 @@ export class REPL {
   private backgroundTaskManager?: BackgroundTaskManager;
   private codeIndexer?: CodeIndexer;
   private startupContext?: REPLOptions['startupContext'];
+  private pluginManager?: PluginManager;
+  private modelRouter?: ModelRouter;
+  private autoUpdater?: AutoUpdater;
   private contextRefParser: ContextRefParser;
   private completer: ReturnType<typeof createCompleter>;
   private inputHistory = new InputHistory();
@@ -222,6 +238,9 @@ export class REPL {
     this.backgroundTaskManager = options.backgroundTaskManager;
     this.codeIndexer = options.codeIndexer;
     this.startupContext = options.startupContext;
+    this.pluginManager = options.pluginManager;
+    this.modelRouter = options.modelRouter;
+    this.autoUpdater = options.autoUpdater;
     this.onReady = options.onReady;
     this.contextRefParser = new ContextRefParser({ workingDir: process.cwd() });
 
@@ -586,6 +605,19 @@ export class REPL {
 
       case '/monitor':
         await this.monitorCommand.handle(parts.slice(1));
+        return 'async_handled';
+
+      case '/plugin':
+      case '/plugins':
+        this.handlePluginCommand(parts.slice(1));
+        return 'handled';
+
+      case '/route':
+        this.handleRouteCommand(parts.slice(1));
+        return 'handled';
+
+      case '/update':
+        await this.handleUpdate();
         return 'async_handled';
 
       default:
@@ -1096,5 +1128,188 @@ export class REPL {
 
   /** 处理 /index 命令 (委托到 commands/context-commands) */
   private async handleIndex(): Promise<void> { await cmdIndex(this.buildCommandContext()); }
+
+  // ── 插件系统命令 ─────────────────────────────────────────────────
+
+  /** 处理 /plugin 命令 */
+  private handlePluginCommand(args: string[]): void {
+    if (!this.pluginManager) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.yellow('  插件系统未初始化'));
+      return;
+    }
+
+    const subCmd = args[0]?.toLowerCase();
+
+    if (subCmd === 'init') {
+      this.pluginManager.initPluginsDir().then((dir) => {
+        // eslint-disable-next-line no-console
+        console.log(chalk.green(`  ✓ 插件目录已初始化: ${dir}`));
+        // eslint-disable-next-line no-console
+        console.log(chalk.dim('  已创建示例插件 example-plugin/，可参照编写自定义插件'));
+      }).catch((err: Error) => {
+        // eslint-disable-next-line no-console
+        console.log(chalk.red(`  ✗ 初始化失败: ${err.message}`));
+      });
+      return;
+    }
+
+    // 默认：列出已加载插件
+    const plugins = this.pluginManager.getLoadedPlugins();
+    if (plugins.length === 0) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.dim('  没有已加载的插件'));
+      // eslint-disable-next-line no-console
+      console.log(chalk.dim(`  插件目录: ${this.pluginManager.getPluginsDir()}`));
+      // eslint-disable-next-line no-console
+      console.log(chalk.dim('  运行 /plugin init 创建示例插件'));
+      return;
+    }
+
+    // eslint-disable-next-line no-console
+    console.log(chalk.bold('\n  📦 已加载插件:\n'));
+    for (const plugin of plugins) {
+      const statusIcon = plugin.status === 'active' ? '✓' : '✗';
+      const statusColor = plugin.status === 'active' ? chalk.green : chalk.red;
+      // eslint-disable-next-line no-console
+      console.log(statusColor(`  ${statusIcon} ${plugin.name} v${plugin.version}`));
+      if (plugin.description) {
+        // eslint-disable-next-line no-console
+        console.log(chalk.dim(`    ${plugin.description}`));
+      }
+      if (plugin.tools.length > 0) {
+        // eslint-disable-next-line no-console
+        console.log(chalk.dim(`    工具: ${plugin.tools.join(', ')}`));
+      }
+      if (plugin.error) {
+        // eslint-disable-next-line no-console
+        console.log(chalk.red(`    错误: ${plugin.error}`));
+      }
+    }
+    // eslint-disable-next-line no-console
+    console.log();
+  }
+
+  // ── 智能路由命令 ─────────────────────────────────────────────────
+
+  /** 处理 /route 命令 */
+  private handleRouteCommand(args: string[]): void {
+    if (!this.modelRouter) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.yellow('  模型路由器未初始化'));
+      return;
+    }
+
+    const subCmd = args[0]?.toLowerCase();
+
+    if (subCmd === 'on') {
+      this.modelRouter.setEnabled(true);
+      // eslint-disable-next-line no-console
+      console.log(chalk.green('  ✓ 智能路由已启用'));
+      // eslint-disable-next-line no-console
+      console.log(chalk.dim('  系统会根据任务类型自动选择最优模型'));
+      return;
+    }
+
+    if (subCmd === 'off') {
+      this.modelRouter.setEnabled(false);
+      // eslint-disable-next-line no-console
+      console.log(chalk.yellow('  ✓ 智能路由已关闭'));
+      return;
+    }
+
+    if (subCmd === 'test') {
+      const testMessage = args.slice(1).join(' ') || '帮我写一个排序算法';
+      const analysis = this.modelRouter.analyzeTask(testMessage);
+      const decision = this.modelRouter.route(testMessage, this.model);
+      // eslint-disable-next-line no-console
+      console.log(chalk.bold('\n  🧭 路由分析结果:\n'));
+      // eslint-disable-next-line no-console
+      console.log(chalk.dim(`  输入: "${testMessage}"`));
+      // eslint-disable-next-line no-console
+      console.log(`  任务类型: ${chalk.cyan(analysis.type)} (置信度: ${(analysis.confidence * 100).toFixed(0)}%)`);
+      // eslint-disable-next-line no-console
+      console.log(`  复杂度: ${chalk.cyan(analysis.complexity)}`);
+      // eslint-disable-next-line no-console
+      console.log(`  ${chalk.dim(analysis.reason)}`);
+      // eslint-disable-next-line no-console
+      console.log(`  推荐: ${chalk.green(decision.provider + '/' + decision.model)}`);
+      if (decision.enableThinking) {
+        // eslint-disable-next-line no-console
+        console.log(`  思考模式: ${chalk.cyan('启用')}`);
+      }
+      // eslint-disable-next-line no-console
+      console.log(`  ${chalk.dim(decision.reason)}`);
+      // eslint-disable-next-line no-console
+      console.log();
+      return;
+    }
+
+    // 默认：显示当前路由状态
+    const config = this.modelRouter.getConfig();
+    // eslint-disable-next-line no-console
+    console.log(chalk.bold('\n  🧭 智能模型路由:\n'));
+    // eslint-disable-next-line no-console
+    console.log(`  状态: ${config.enabled ? chalk.green('已启用') : chalk.yellow('已关闭')}`);
+    // eslint-disable-next-line no-console
+    console.log(`  偏好: ${chalk.cyan(config.preference ?? 'balanced')}`);
+    // eslint-disable-next-line no-console
+    console.log();
+    // eslint-disable-next-line no-console
+    console.log(chalk.dim('  子命令:'));
+    // eslint-disable-next-line no-console
+    console.log(chalk.dim('    /route on          启用智能路由'));
+    // eslint-disable-next-line no-console
+    console.log(chalk.dim('    /route off         关闭智能路由'));
+    // eslint-disable-next-line no-console
+    console.log(chalk.dim('    /route test <msg>  测试路由分析'));
+    // eslint-disable-next-line no-console
+    console.log();
+  }
+
+  // ── 自动更新命令 ─────────────────────────────────────────────────
+
+  /** 处理 /update 命令 */
+  private async handleUpdate(): Promise<void> {
+    if (!this.autoUpdater) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.yellow('  自动更新器未初始化'));
+      return;
+    }
+
+    // eslint-disable-next-line no-console
+    console.log(chalk.dim('  正在检查更新...'));
+
+    const checkResult = await this.autoUpdater.checkForUpdate(true);
+
+    if (!checkResult.hasUpdate) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.green(`  ✓ 已是最新版本 (v${checkResult.currentVersion})`));
+      if (checkResult.skippedReason) {
+        // eslint-disable-next-line no-console
+        console.log(chalk.dim(`  ${checkResult.skippedReason}`));
+      }
+      return;
+    }
+
+    // eslint-disable-next-line no-console
+    console.log(chalk.cyan(`  发现新版本: v${checkResult.latestVersion} (当前: v${checkResult.currentVersion})`));
+    if (checkResult.releaseNotes) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.dim(`  📝 ${checkResult.releaseNotes.slice(0, 200)}`));
+    }
+    // eslint-disable-next-line no-console
+    console.log(chalk.dim('  正在更新...'));
+
+    const updateResult = await this.autoUpdater.performUpdate();
+
+    if (updateResult.success) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.green(`  ✓ ${updateResult.message}`));
+    } else {
+      // eslint-disable-next-line no-console
+      console.log(chalk.red(`  ✗ ${updateResult.message}`));
+    }
+  }
 }
 

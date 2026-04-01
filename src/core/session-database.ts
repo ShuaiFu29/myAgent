@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * 会话数据库管理器
  *
@@ -50,6 +51,7 @@ export interface DatabaseStats {
   averageMessagesPerSession: number;
 }
 
+/* eslint-disable no-console */
 /**
  * 会话数据库管理器
  *

@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * 数据库迁移管理器
  *
@@ -11,13 +12,16 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+/** 迁移数据类型（任意 JSON 结构） */
+export type MigrationData = Record<string, unknown>;
+
 /** 迁移定义 */
 export interface Migration {
   version: number;
   name: string;
   description: string;
-  up: (data: any) => Promise<any>;
-  down: (data: any) => Promise<any>;
+  up: (data: MigrationData) => Promise<MigrationData>;
+  down: (data: MigrationData) => Promise<MigrationData>;
 }
 
 /** 迁移历史 */
@@ -91,7 +95,7 @@ export class DatabaseMigration {
   /**
    * 执行迁移
    */
-  async migrate(data: any, targetVersion?: number): Promise<any> {
+  async migrate(data: MigrationData, targetVersion?: number): Promise<MigrationData> {
     const currentVersion = this.getCurrentVersion();
     const latestVersion = targetVersion ?? this.getLatestVersion();
 
@@ -136,7 +140,7 @@ export class DatabaseMigration {
   /**
    * 回滚迁移
    */
-  async rollback(data: any, targetVersion: number): Promise<any> {
+  async rollback(data: MigrationData, targetVersion: number): Promise<MigrationData> {
     const currentVersion = this.getCurrentVersion();
 
     if (currentVersion <= targetVersion) {
@@ -223,6 +227,16 @@ export class DatabaseMigration {
   }
 }
 
+/** 会话数据结构（迁移使用） */
+interface SessionRecord extends Record<string, unknown> {
+  id?: string;
+  name?: string;
+  tags?: string[];
+  archived?: boolean;
+  starred?: boolean;
+  stats?: { messageCount: number; tokenCount: number; duration: number };
+}
+
 /**
  * 预定义的迁移
  */
@@ -234,16 +248,16 @@ export const predefinedMigrations = {
     version: 1,
     name: 'Initialize Database',
     description: 'Create initial database schema',
-    up: async (data: any) => {
+    up: async (data: MigrationData) => {
       return {
         version: 1,
         timestamp: Date.now(),
-        sessions: data.sessions || [],
+        sessions: (data.sessions as SessionRecord[]) || [],
       };
     },
-    down: async (data: any) => {
+    down: async (data: MigrationData) => {
       return {
-        sessions: data.sessions || [],
+        sessions: (data.sessions as SessionRecord[]) || [],
       };
     },
   } as Migration,
@@ -255,8 +269,8 @@ export const predefinedMigrations = {
     version: 2,
     name: 'Add Session Metadata',
     description: 'Add metadata fields to sessions',
-    up: async (data: any) => {
-      const sessions = (data.sessions || []).map((session: any) => ({
+    up: async (data: MigrationData) => {
+      const sessions = ((data.sessions as SessionRecord[]) || []).map((session) => ({
         ...session,
         tags: session.tags || [],
         archived: session.archived || false,
@@ -268,8 +282,8 @@ export const predefinedMigrations = {
         sessions,
       };
     },
-    down: async (data: any) => {
-      const sessions = (data.sessions || []).map((session: any) => {
+    down: async (data: MigrationData) => {
+      const sessions = ((data.sessions as SessionRecord[]) || []).map((session) => {
         const { tags: _tags, archived: _archived, starred: _starred, ...rest } = session;
         return rest;
       });
@@ -288,8 +302,8 @@ export const predefinedMigrations = {
     version: 3,
     name: 'Add Session Statistics',
     description: 'Add statistics to sessions',
-    up: async (data: any) => {
-      const sessions = (data.sessions || []).map((session: any) => ({
+    up: async (data: MigrationData) => {
+      const sessions = ((data.sessions as SessionRecord[]) || []).map((session) => ({
         ...session,
         stats: session.stats || {
           messageCount: 0,
@@ -303,8 +317,8 @@ export const predefinedMigrations = {
         sessions,
       };
     },
-    down: async (data: any) => {
-      const sessions = (data.sessions || []).map((session: any) => {
+    down: async (data: MigrationData) => {
+      const sessions = ((data.sessions as SessionRecord[]) || []).map((session) => {
         const { stats: _stats, ...rest } = session;
         return rest;
       });

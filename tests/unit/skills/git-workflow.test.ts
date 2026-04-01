@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { GitWorkflowSkill } from '../../../src/skills/git-workflow';
 import { SkillRegistry } from '../../../src/core/skill';

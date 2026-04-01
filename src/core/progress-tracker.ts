@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * 进度追踪和显示管理器
  *

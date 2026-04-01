@@ -240,6 +240,7 @@ describe('Skill System', () => {
       const context: SkillExecutionContext = {
         skillId: 'test-skill',
         parameters: { input: 'test-input' },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         toolRegistry: {} as any,
         skillRegistry: registry,
         conversationHistory: []
@@ -255,6 +256,7 @@ describe('Skill System', () => {
       const context: SkillExecutionContext = {
         skillId: 'another-skill',
         parameters: {},
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         toolRegistry: {} as any,
         skillRegistry: registry,
         conversationHistory: []

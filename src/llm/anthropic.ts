@@ -424,13 +424,14 @@ export class AnthropicProvider implements LLMProvider {
     if (error instanceof LLMError) return error;
 
     // 检查是否为 Anthropic APIError（通过 name 属性而非 instanceof，更健壮）
-    const isAPIError = error && typeof error === 'object' && (error as any).name === 'APIError';
+    const errObj = error as Record<string, unknown>;
+    const isAPIError = error && typeof error === 'object' && errObj.name === 'APIError';
     if (isAPIError) {
-      const apiError = error as any;
-      const status = apiError.status;
+      const status = errObj.status as number | undefined;
+      const message = errObj.message as string;
       if (status === 401) {
         return new LLMError(
-          `认证失败: ${apiError.message}`,
+          `认证失败: ${message}`,
           LLMErrorType.AUTH_ERROR,
           status,
           false,
@@ -438,7 +439,7 @@ export class AnthropicProvider implements LLMProvider {
       }
       if (status === 429) {
         return new LLMError(
-          `请求限流: ${apiError.message}`,
+          `请求限流: ${message}`,
           LLMErrorType.RATE_LIMIT,
           status,
           true,
@@ -446,14 +447,14 @@ export class AnthropicProvider implements LLMProvider {
       }
       if (status && status >= 500) {
         return new LLMError(
-          `服务端错误: ${apiError.message}`,
+          `服务端错误: ${message}`,
           LLMErrorType.SERVER_ERROR,
           status,
           true,
         );
       }
       return new LLMError(
-        `API 错误: ${apiError.message}`,
+        `API 错误: ${message}`,
         LLMErrorType.UNKNOWN,
         status ?? undefined,
         false,

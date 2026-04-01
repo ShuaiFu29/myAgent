@@ -97,6 +97,7 @@ describe('SkillExecutor', () => {
 
   beforeEach(() => {
     registry = new SkillRegistry();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     executor = new SkillExecutor(registry, {} as any);
     
     testSkill = new TestSkill();

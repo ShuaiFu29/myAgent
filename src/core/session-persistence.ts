@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * 会话持久化管理器 - 用于保存和恢复对话历史
  */

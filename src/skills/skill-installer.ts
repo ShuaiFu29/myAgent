@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * Skill 安装器模块
  * 处理 Skill 的下载、安装、卸载和更新

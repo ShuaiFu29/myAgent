@@ -59,6 +59,9 @@ import type { CodeIndex } from './core/code-indexer.js';
 import { readStdinPipe, createNonInteractiveCallbacks } from './cli/non-interactive.js';
 import { AIBehaviorTracker } from './core/ai-behavior-tracker.js';
 import { LogManager, LogLevel } from './core/structured-logger.js';
+import { PluginManager } from './core/plugin-system.js';
+import { ModelRouter } from './llm/model-router.js';
+import { AutoUpdater } from './core/auto-updater.js';
 
 // 初始化全局日志系统（写入 ~/.my-agent/logs/agent.log）
 LogManager.getInstance().initialize({
@@ -173,8 +176,8 @@ function createAgentLoopInstance(opts: {
           apiKey: opts.providerConfig.apiKey,
           defaultModel: opts.providerConfig.model,
           baseURL: opts.providerConfig.baseURL,
-          enableThinking: (opts.providerConfig as any).enableThinking,
-          thinkingBudget: (opts.providerConfig as any).thinkingBudget,
+          enableThinking: (opts.providerConfig as Record<string, unknown>).enableThinking as boolean | undefined,
+          thinkingBudget: (opts.providerConfig as Record<string, unknown>).thinkingBudget as number | undefined,
         })
       : new OpenAICompatProvider({
           apiKey: opts.providerConfig.apiKey,
@@ -282,6 +285,31 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
       }
     }
   }
+
+  // 3.6 加载插件
+  const pluginManager = new PluginManager({ toolRegistry, workingDir });
+  try {
+    const loadedPlugins = await pluginManager.loadAll();
+    const activePlugins = loadedPlugins.filter((p) => p.status === 'active');
+    if (activePlugins.length > 0) {
+      log(chalk.green(`  ✓ 插件: ${activePlugins.map((p) => p.name).join(', ')} (${activePlugins.reduce((sum, p) => sum + p.tools.length, 0)} 个工具)`));
+    }
+    const errorPlugins = loadedPlugins.filter((p) => p.status === 'error');
+    for (const p of errorPlugins) {
+      log(chalk.yellow(`  ⚠ 插件 ${p.name} 加载失败: ${p.error}`));
+    }
+  } catch {
+    // 插件加载失败不阻塞启动
+  }
+
+  // 3.7 初始化智能模型路由器
+  const modelRouter = new ModelRouter({
+    enabled: false, // 默认关闭，用户可通过 /route on 启用
+    preference: 'balanced',
+  });
+
+  // 3.8 初始化自动更新器（后台异步检查，不阻塞启动）
+  const autoUpdater = new AutoUpdater();
 
   // 4. 初始化记忆管理器
   const memoryManager = new MemoryManager({ workingDir });
@@ -523,6 +551,7 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
   const initWizard = new InitWizard({ workingDir, memoryManager });
 
   // 构建启动上下文（供 Welcome Banner 使用）
+  const activePlugins = pluginManager.getLoadedPlugins().filter((p) => p.status === 'active');
   const startupContext = {
     provider: config.provider,
     toolCount: toolRegistry.size,
@@ -530,6 +559,8 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
     hasMemory: !!memoryContent,
     indexedFiles: indexedFiles > 0 ? indexedFiles : undefined,
     indexedSymbols: indexedSymbols > 0 ? indexedSymbols : undefined,
+    pluginCount: activePlugins.length > 0 ? activePlugins.length : undefined,
+    modelRouterEnabled: modelRouter.getConfig().enabled,
   };
 
   // 5.6 后台异步构建代码库索引，完成后启动增量 watcher
@@ -567,6 +598,14 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
     codeIndexer.startWatching(onIndexChange);
   }).catch(() => {/* 索引失败不影响正常使用 */});
 
+  // 后台检查更新（非阻塞）
+  autoUpdater.checkForUpdate().then((updateResult) => {
+    const notice = autoUpdater.formatUpdateNotice(updateResult);
+    if (notice) {
+      queueMessage(chalk.cyan(notice));
+    }
+  }).catch(() => {/* 更新检查失败不影响使用 */});
+
   // 启动 REPL（并将实例注入 onTokenThreshold 闭包，使阈值回调可路由到 repl）
   const repl = new REPL({
     agentLoop,
@@ -588,14 +627,18 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
     backgroundTaskManager,
     codeIndexer,
     startupContext,
+    pluginManager,
+    modelRouter,
+    autoUpdater,
     onReady: (fn) => { queueMessage = fn; },
   });
   replInstance = repl; // 注入引用，使 onTokenThreshold 回调可以调用 repl.triggerAutoCompact()
 
   await repl.start();
 
-  // REPL 结束后停止文件监听器 + 断开所有 MCP Server
+  // REPL 结束后停止文件监听器 + 卸载插件 + 断开所有 MCP Server
   codeIndexer.stopWatching();
+  await pluginManager.unloadAll();
   await mcpManager.disconnectAll();
 }
 

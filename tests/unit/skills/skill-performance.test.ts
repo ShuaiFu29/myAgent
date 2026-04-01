@@ -109,6 +109,7 @@ describe('SkillExecutionCache', () => {
 });
 
 describe('ResourcePool', () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let pool: ResourcePool<any>;
 
   beforeEach(async () => {

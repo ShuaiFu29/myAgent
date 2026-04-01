@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * 增强的错误处理系统 - 提供更好的错误恢复和用户提示
  */
@@ -11,7 +12,7 @@ export interface ErrorContext {
   severity: ErrorSeverity;
   recoverable: boolean;
   suggestion?: string;
-  details?: Record<string, any>;
+  details?: Record<string, unknown>;
 }
 
 export interface ErrorReport {
@@ -50,7 +51,7 @@ export class AppError extends Error {
 }
 
 export class ValidationError extends AppError {
-  constructor(message: string, details?: Record<string, any>) {
+  constructor(message: string, details?: Record<string, unknown>) {
     super(message, {
       category: 'validation',
       severity: 'warning',
@@ -62,7 +63,7 @@ export class ValidationError extends AppError {
 }
 
 export class IOError extends AppError {
-  constructor(message: string, code?: string, details?: Record<string, any>) {
+  constructor(message: string, code?: string, details?: Record<string, unknown>) {
     super(message, {
       category: 'io',
       severity: 'error',
@@ -75,7 +76,7 @@ export class IOError extends AppError {
 }
 
 export class NetworkError extends AppError {
-  constructor(message: string, code?: string, details?: Record<string, any>) {
+  constructor(message: string, code?: string, details?: Record<string, unknown>) {
     super(message, {
       category: 'network',
       severity: 'error',
@@ -88,7 +89,7 @@ export class NetworkError extends AppError {
 }
 
 export class PermissionError extends AppError {
-  constructor(message: string, details?: Record<string, any>) {
+  constructor(message: string, details?: Record<string, unknown>) {
     super(message, {
       category: 'permission',
       severity: 'error',
@@ -100,7 +101,7 @@ export class PermissionError extends AppError {
 }
 
 export class TimeoutError extends AppError {
-  constructor(message: string, details?: Record<string, any>) {
+  constructor(message: string, details?: Record<string, unknown>) {
     super(message, {
       category: 'timeout',
       severity: 'warning',

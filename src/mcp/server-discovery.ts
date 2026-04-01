@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * MCP Server 发现模块
  * 自动扫描、发现和管理 MCP Server

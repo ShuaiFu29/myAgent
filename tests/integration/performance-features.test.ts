@@ -155,7 +155,7 @@ describe('Performance Features Integration', () => {
         async () => 'success-3'
       ];
 
-      const results: any[] = [];
+      const results: Array<{ success: boolean; value?: string; error?: string }> = [];
       for (const op of operations) {
         try {
           const result = await concurrency.run(op);

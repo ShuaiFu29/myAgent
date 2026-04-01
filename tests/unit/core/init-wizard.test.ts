@@ -118,6 +118,7 @@ describe('InitWizard', () => {
 
       const wizard = new InitWizard({
         workingDir: '/tmp/project',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         memoryManager: memoryManager as any,
         rl,
       });
@@ -148,6 +149,7 @@ describe('InitWizard', () => {
 
       const wizard = new InitWizard({
         workingDir: '/tmp/project',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         memoryManager: memoryManager as any,
         rl,
       });

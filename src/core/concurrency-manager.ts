@@ -13,12 +13,14 @@ interface QueuedTask<T> {
   id: string;
   fn: () => Promise<T>;
   resolve: (value: T) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   reject: (reason?: any) => void;
 }
 
 export class ConcurrencyManager {
   private maxConcurrent: number;
   private activeTasks: Set<string> = new Set();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private queue: QueuedTask<any>[] = [];
   private completed = 0;
   private failed = 0;

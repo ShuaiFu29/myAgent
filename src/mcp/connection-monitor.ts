@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * MCP 连接监控和自动恢复模块
  * 监控 MCP 连接状态，自动恢复失败连接

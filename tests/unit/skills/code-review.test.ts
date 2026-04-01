@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { CodeReviewSkill } from '../../../src/skills/code-review';
 import { SkillRegistry } from '../../../src/core/skill';
@@ -65,6 +66,7 @@ describe('CodeReviewSkill', () => {
         parameters: {
           code: 'function add(a, b) { return a + b; }'
         },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         toolRegistry: {} as any,
         skillRegistry: registry,
         conversationHistory: []
@@ -82,6 +84,7 @@ describe('CodeReviewSkill', () => {
         parameters: {
           code: 'const x = 1;'
         },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         toolRegistry: {} as any,
         skillRegistry: registry,
         conversationHistory: []

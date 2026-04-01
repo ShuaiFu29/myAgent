@@ -17,8 +17,8 @@ export const gitStatusTool: Tool = {
       },
     },
   },
-  async execute(params: Record<string, any>): Promise<ToolExecuteResult> {
-    const cwd = params.cwd || process.cwd();
+  async execute(params: Record<string, unknown>): Promise<ToolExecuteResult> {
+    const cwd = (params.cwd as string) || process.cwd();
 
     try {
       // 检查是否是 Git 仓库
@@ -129,11 +129,11 @@ export const gitDiffTool: Tool = {
       },
     },
   },
-  async execute(params: Record<string, any>): Promise<ToolExecuteResult> {
-    const cwd = params.cwd || process.cwd();
+  async execute(params: Record<string, unknown>): Promise<ToolExecuteResult> {
+    const cwd = (params.cwd as string) || process.cwd();
     const staged = params.staged || false;
-    const file = params.file || '';
-    const ref = params.ref || '';
+    const file = (params.file as string) || '';
+    const ref = (params.ref as string) || '';
 
     try {
       // 检查是否是 Git 仓库
@@ -228,11 +228,11 @@ export const gitLogTool: Tool = {
       },
     },
   },
-  async execute(params: Record<string, any>): Promise<ToolExecuteResult> {
-    const cwd = params.cwd || process.cwd();
-    const count = params.count || 10;
+  async execute(params: Record<string, unknown>): Promise<ToolExecuteResult> {
+    const cwd = (params.cwd as string) || process.cwd();
+    const count = (params.count as number) || 10;
     const oneline = params.oneline !== false;
-    const file = params.file || '';
+    const file = (params.file as string) || '';
 
     try {
       // 检查是否是 Git 仓库
@@ -310,9 +310,9 @@ export const gitCommitTool: Tool = {
     },
     required: ['message'],
   },
-  async execute(params: Record<string, any>): Promise<ToolExecuteResult> {
-    const cwd = params.cwd || process.cwd();
-    const message = params.message || '';
+  async execute(params: Record<string, unknown>): Promise<ToolExecuteResult> {
+    const cwd = (params.cwd as string) || process.cwd();
+    const message = (params.message as string) || '';
     const addAll = params.addAll || false;
 
     if (!message.trim()) {
@@ -340,7 +340,7 @@ export const gitCommitTool: Tool = {
         execSync('git add -A', { cwd });
       }
 
-      const output = execSync(`git commit -m "${message.replace(/"/g, '\\"')}"`, {
+      const output = execSync(`git commit -m "${(message as string).replace(/"/g, '\\"')}"`, {
         cwd,
         encoding: 'utf-8',
       });
@@ -402,10 +402,10 @@ export const gitPushTool: Tool = {
       },
     },
   },
-  async execute(params: Record<string, any>): Promise<ToolExecuteResult> {
-    const cwd = params.cwd || process.cwd();
-    const remote = params.remote || 'origin';
-    const branch = params.branch || '';
+  async execute(params: Record<string, unknown>): Promise<ToolExecuteResult> {
+    const cwd = (params.cwd as string) || process.cwd();
+    const remote = (params.remote as string) || 'origin';
+    const branch = (params.branch as string) || '';
     const force = params.force || false;
     const tags = params.tags || false;
 
@@ -486,10 +486,10 @@ export const gitPullTool: Tool = {
       },
     },
   },
-  async execute(params: Record<string, any>): Promise<ToolExecuteResult> {
-    const cwd = params.cwd || process.cwd();
-    const remote = params.remote || 'origin';
-    const branch = params.branch || '';
+  async execute(params: Record<string, unknown>): Promise<ToolExecuteResult> {
+    const cwd = (params.cwd as string) || process.cwd();
+    const remote = (params.remote as string) || 'origin';
+    const branch = (params.branch as string) || '';
     const rebase = params.rebase || false;
 
     try {

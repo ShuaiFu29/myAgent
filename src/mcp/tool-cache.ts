@@ -30,7 +30,7 @@ export interface CacheStats {
 /**
  * MCP 工具缓存类
  */
-export class MCPToolCache<T = any> {
+export class MCPToolCache<T = unknown> {
   private cache: Map<string, CacheEntry<T>> = new Map();
   private maxSize: number;
   private defaultTTL: number;
@@ -223,8 +223,8 @@ export interface ToolDefinition {
   id: string;
   name: string;
   description?: string;
-  inputSchema?: any;
-  outputSchema?: any;
+  inputSchema?: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
 }
 
 /**
@@ -232,8 +232,8 @@ export interface ToolDefinition {
  */
 export interface ToolExecutionResult {
   toolId: string;
-  input: any;
-  output: any;
+  input: unknown;
+  output: unknown;
   executedAt: number;
   duration: number;
 }
@@ -280,7 +280,7 @@ export class MCPToolCacheManager {
   /**
    * 获取缓存的执行结果
    */
-  public getExecutionResult(toolId: string, input: any): ToolExecutionResult | undefined {
+  public getExecutionResult(toolId: string, input: unknown): ToolExecutionResult | undefined {
     const key = `${toolId}:${JSON.stringify(input)}`;
     return this.resultCache.get(key);
   }

@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * Skill 组合编排系统
  *
@@ -17,7 +18,7 @@ export interface WorkflowStep {
   skillId: string;
   name: string;
   description?: string;
-  inputs?: Record<string, any>;
+  inputs?: Record<string, unknown>;
   condition?: (context: WorkflowContext) => boolean;
   retryPolicy?: {
     maxRetries: number;
@@ -38,7 +39,7 @@ export interface WorkflowDefinition {
   description?: string;
   version: string;
   steps: WorkflowStep[];
-  variables?: Record<string, any>;
+  variables?: Record<string, unknown>;
   timeout?: number;
   maxConcurrency?: number;
 }
@@ -49,8 +50,8 @@ export interface WorkflowDefinition {
 export interface WorkflowContext {
   workflowId: string;
   executionId: string;
-  variables: Record<string, any>;
-  stepResults: Map<string, any>;
+  variables: Record<string, unknown>;
+  stepResults: Map<string, unknown>;
   startTime: Date;
   currentStep?: string;
   error?: Error;
@@ -63,7 +64,7 @@ export interface StepExecutionResult {
   stepId: string;
   skillId: string;
   status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
-  result?: any;
+  result?: unknown;
   error?: Error;
   startTime: Date;
   endTime?: Date;
@@ -83,7 +84,7 @@ export interface WorkflowExecutionResult {
   duration?: number;
   stepResults: Map<string, StepExecutionResult>;
   error?: Error;
-  variables: Record<string, any>;
+  variables: Record<string, unknown>;
 }
 
 /**
@@ -103,12 +104,12 @@ export type OrchestratorEventType =
 /**
  * 编排事件回调
  */
-export type OrchestratorEventCallback = (event: OrchestratorEventType, data: any) => void;
+export type OrchestratorEventCallback = (event: OrchestratorEventType, data: unknown) => void;
 
 /**
  * Skill 执行函数类型
  */
-export type SkillExecutor = (inputs: Record<string, any>, context: WorkflowContext) => Promise<any>;
+export type SkillExecutor = (inputs: Record<string, unknown>, context: WorkflowContext) => Promise<unknown>;
 
 // ── Zod Schema 验证 ─────────────────────────────────────────────
 
@@ -125,7 +126,7 @@ const WorkflowStepSchema = z.object({
   skillId: z.string().min(1, 'Skill ID 不能为空'),
   name: z.string().min(1, '步骤名称不能为空'),
   description: z.string().optional(),
-  inputs: z.record(z.string(), z.any()).optional(),
+  inputs: z.record(z.string(), z.unknown()).optional(),
   retryPolicy: RetryPolicySchema.optional(),
   timeout: z.number().int().min(1000).max(600_000).optional(),
   parallel: z.boolean().optional(),
@@ -139,7 +140,7 @@ const WorkflowDefinitionSchema = z.object({
   description: z.string().optional(),
   version: z.string().regex(/^\d+\.\d+\.\d+$/, '版本号格式应为 x.y.z'),
   steps: z.array(WorkflowStepSchema).min(1, '工作流至少需要一个步骤'),
-  variables: z.record(z.string(), z.any()).optional(),
+  variables: z.record(z.string(), z.unknown()).optional(),
   timeout: z.number().int().min(1000).optional(),
   maxConcurrency: z.number().int().min(1).max(20).optional(),
 });
@@ -258,7 +259,7 @@ export class WorkflowTemplates {
   static batchFileProcess(options: {
     pattern: string;
     processorSkillId: string;
-    processorInputs?: Record<string, any>;
+    processorInputs?: Record<string, unknown>;
   }): WorkflowDefinition {
     return {
       id: `batch-process-${Date.now()}`,
@@ -347,7 +348,7 @@ export class SkillOrchestrator extends EventEmitter {
   /**
    * 触发事件
    */
-  private emitEvent(event: OrchestratorEventType, data: any): void {
+  private emitEvent(event: OrchestratorEventType, data: unknown): void {
     this.eventCallbacks.forEach((callback) => {
       try {
         callback(event, data);
@@ -408,19 +409,19 @@ export class SkillOrchestrator extends EventEmitter {
    */
   public defineWorkflowFromTemplate(
     templateName: string,
-    options: Record<string, any>,
+    options: Record<string, unknown>,
   ): WorkflowDefinition {
     let workflow: WorkflowDefinition;
 
     switch (templateName) {
       case 'codeReview':
-        workflow = WorkflowTemplates.codeReview(options as any);
+        workflow = WorkflowTemplates.codeReview(options as { targetPath: string; reviewFocus?: string[] });
         break;
       case 'gitCommitFlow':
-        workflow = WorkflowTemplates.gitCommitFlow(options as any);
+        workflow = WorkflowTemplates.gitCommitFlow(options as { message: string; files?: string[] });
         break;
       case 'batchFileProcess':
-        workflow = WorkflowTemplates.batchFileProcess(options as any);
+        workflow = WorkflowTemplates.batchFileProcess(options as { pattern: string; processorSkillId: string; processorInputs?: Record<string, unknown> });
         break;
       default:
         throw new Error(
@@ -444,7 +445,7 @@ export class SkillOrchestrator extends EventEmitter {
    */
   public async executeWorkflow(
     workflowId: string,
-    variables?: Record<string, any>
+    variables?: Record<string, unknown>
   ): Promise<WorkflowExecutionResult> {
     const workflow = this.workflows.get(workflowId);
     if (!workflow) {
@@ -679,7 +680,7 @@ export class SkillOrchestrator extends EventEmitter {
     step: WorkflowStep,
     context: WorkflowContext,
     _result: WorkflowExecutionResult
-  ): Record<string, any> {
+  ): Record<string, unknown> {
     const inputs = { ...step.inputs };
 
     // 替换变量引用

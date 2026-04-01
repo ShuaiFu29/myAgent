@@ -53,8 +53,8 @@ export interface ExecutionRecord {
   duration: number;
   status: 'success' | 'failure';
   error?: string;
-  inputs?: Record<string, any>;
-  output?: any;
+  inputs?: Record<string, unknown>;
+  output?: unknown;
 }
 
 /**

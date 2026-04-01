@@ -49,7 +49,7 @@ export interface Resource {
 /**
  * Skill 执行缓存类
  */
-export class SkillExecutionCache<T = any> {
+export class SkillExecutionCache<T = unknown> {
   private cache: Map<string, CacheEntry<T>> = new Map();
   private maxSize: number;
   private defaultTTL: number;
@@ -66,7 +66,7 @@ export class SkillExecutionCache<T = any> {
   /**
    * 生成缓存键
    */
-  public generateKey(skillId: string, inputs: Record<string, any>): string {
+  public generateKey(skillId: string, inputs: Record<string, unknown>): string {
     const inputStr = JSON.stringify(inputs);
     return `${skillId}:${this.hashString(inputStr)}`;
   }
@@ -391,8 +391,8 @@ export class PerformanceMonitor {
   /**
    * 获取所有指标
    */
-  public getAllMetrics(): Record<string, any> {
-    const result: Record<string, any> = {};
+  public getAllMetrics(): Record<string, unknown> {
+    const result: Record<string, unknown> = {};
     for (const [label] of this.metrics) {
       result[label] = this.getMetrics(label);
     }

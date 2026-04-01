@@ -16,7 +16,7 @@ export interface CacheStats {
 }
 
 export class CacheManager {
-  private cache: Map<string, CacheEntry<any>> = new Map();
+  private cache: Map<string, CacheEntry<unknown>> = new Map();
   private hits = 0;
   private misses = 0;
   private maxSize: number;
@@ -28,7 +28,7 @@ export class CacheManager {
   /**
    * 生成缓存键
    */
-  private generateKey(namespace: string, ...args: any[]): string {
+  private generateKey(namespace: string, ...args: unknown[]): string {
     const argStr = args.map(arg => {
       if (typeof arg === 'object') {
         return JSON.stringify(arg);
@@ -41,7 +41,7 @@ export class CacheManager {
   /**
    * 设置缓存
    */
-  set<T>(namespace: string, value: T, ttl?: number, ...args: any[]): void {
+  set<T>(namespace: string, value: T, ttl?: number, ...args: unknown[]): void {
     const key = this.generateKey(namespace, ...args);
     
     // 如果缓存已满，删除最旧的条目
@@ -61,7 +61,7 @@ export class CacheManager {
   /**
    * 获取缓存
    */
-  get<T>(namespace: string, ...args: any[]): T | null {
+  get<T>(namespace: string, ...args: unknown[]): T | null {
     const key = this.generateKey(namespace, ...args);
     const entry = this.cache.get(key);
 
@@ -84,7 +84,7 @@ export class CacheManager {
   /**
    * 删除缓存
    */
-  delete(namespace: string, ...args: any[]): boolean {
+  delete(namespace: string, ...args: unknown[]): boolean {
     const key = this.generateKey(namespace, ...args);
     return this.cache.delete(key);
   }
@@ -135,7 +135,7 @@ export class CacheManager {
   /**
    * 检查缓存是否存在
    */
-  has(namespace: string, ...args: any[]): boolean {
+  has(namespace: string, ...args: unknown[]): boolean {
     const key = this.generateKey(namespace, ...args);
     const entry = this.cache.get(key);
     

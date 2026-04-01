@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FileAnalysisSkill } from '../../../src/skills/file-analysis';
 import { SkillRegistry } from '../../../src/core/skill';

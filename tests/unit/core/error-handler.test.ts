@@ -356,8 +356,10 @@ describe('ErrorHandler', () => {
       const delays: number[] = [];
       const originalSetTimeout = global.setTimeout;
       
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       vi.spyOn(global, 'setTimeout').mockImplementation((callback: any, delay: number) => {
         delays.push(delay);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         return originalSetTimeout(callback, 0) as any;
       });
 

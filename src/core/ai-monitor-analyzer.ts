@@ -10,7 +10,21 @@ import {
   AIThinkingRecord,
   AIActionType,
   ActionPriority,
-} from './ai-behavior-tracker';
+} from './ai-behavior-tracker.js';
+
+/** getSessionStats() 返回类型 */
+interface SessionStats {
+  sessionId: string;
+  startTime: number;
+  duration: number;
+  totalActions: number;
+  successfulActions: number;
+  failedActions: number;
+  totalDecisions: number;
+  totalThinkings: number;
+  actionsByType: Record<string, number>;
+  actionsByPriority: Record<string, number>;
+}
 
 /**
  * 操作分析结果
@@ -354,7 +368,7 @@ export class AIMonitorAnalyzer {
    * 生成洞察
    */
   private generateInsights(
-    stats: any,
+    stats: SessionStats,
     actionAnalyses: ActionAnalysis[],
     decisionAnalyses: DecisionAnalysis[],
     thinkingAnalyses: ThinkingAnalysis[]
@@ -401,7 +415,7 @@ export class AIMonitorAnalyzer {
    * 生成建议
    */
   private generateRecommendations(
-    stats: any,
+    stats: SessionStats,
     actionAnalyses: ActionAnalysis[],
     decisionAnalyses: DecisionAnalysis[],
     failedActions: ActionAnalysis[]

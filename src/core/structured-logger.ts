@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * 结构化日志系统
  *
