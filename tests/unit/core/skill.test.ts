@@ -56,7 +56,7 @@ class AnotherTestSkill extends Skill {
     parameters: []
   };
 
-  async execute(context: SkillExecutionContext): Promise<SkillResult> {
+  async execute(_context: SkillExecutionContext): Promise<SkillResult> {
     return {
       success: true,
       output: 'Another skill executed'

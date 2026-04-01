@@ -79,7 +79,7 @@ class DependentSkill extends Skill {
     requiredSkills: ['test-skill']
   };
 
-  async execute(context: SkillExecutionContext): Promise<SkillResult> {
+  async execute(_context: SkillExecutionContext): Promise<SkillResult> {
     return {
       success: true,
       output: 'Dependent skill executed'

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { CacheManager } from '../../../src/core/cache-manager';
 
 describe('CacheManager', () => {

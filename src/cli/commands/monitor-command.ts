@@ -3,6 +3,8 @@
  * 提供查询和展示 AI 行为、决策和思考过程的命令
  */
 
+/* eslint-disable no-console */
+
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { AIBehaviorTracker } from '../../core/ai-behavior-tracker.js';
@@ -12,7 +14,7 @@ import { AIMonitorAnalyzer } from '../../core/ai-monitor-analyzer.js';
  * 简单的表格渲染器
  */
 class SimpleTableRenderer {
-  renderTable(rows: any[]): void {
+  renderTable(rows: Record<string, unknown>[]): void {
     if (rows.length === 0) return;
 
     // 获取列名

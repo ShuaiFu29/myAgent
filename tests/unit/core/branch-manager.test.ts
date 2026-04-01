@@ -149,7 +149,7 @@ describe('BranchManager', () => {
 
     it('save 后 load 能还原数据', async () => {
       const msgs = makeMessages(2);
-      const tree = await manager.initForConversation(CONV, msgs);
+      await manager.initForConversation(CONV, msgs);
       const loaded = await manager.load(CONV);
       expect(loaded).not.toBeNull();
       expect(loaded!.conversationName).toBe(CONV);

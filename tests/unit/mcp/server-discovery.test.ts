@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { MCPServerDiscovery, MCPServerConfig } from '../../../src/mcp/server-discovery';
@@ -158,7 +158,7 @@ describe('MCPServerDiscovery', () => {
         command: 'node',
       };
 
-      const server = discovery.addServer(config);
+      discovery.addServer(config);
       const result = await discovery.refreshServerAvailability('test-server');
       expect(result).toBeDefined();
     });
@@ -194,7 +194,7 @@ describe('MCPServerDiscovery', () => {
       };
 
       const server1 = discovery.addServer(config1);
-      const server2 = discovery.addServer(config2);
+      discovery.addServer(config2);
       server1.available = true;
 
       const stats = discovery.getStats();

@@ -112,7 +112,7 @@ describe('SessionPersistence', () => {
       
       const id1 = persistence.saveSession(messages, 'Session 1');
       await new Promise(resolve => setTimeout(resolve, 10));
-      const id2 = persistence.saveSession(messages, 'Session 2');
+      persistence.saveSession(messages, 'Session 2');
       await new Promise(resolve => setTimeout(resolve, 10));
       const id3 = persistence.saveSession(messages, 'Session 3');
 

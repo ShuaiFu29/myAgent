@@ -7,7 +7,6 @@ import {
   PermissionError,
   TimeoutError,
   ErrorHandler,
-  ErrorReport
 } from '../../../src/core/error-handler';
 
 describe('Error Classes', () => {
