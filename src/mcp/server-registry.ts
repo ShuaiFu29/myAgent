@@ -3,7 +3,7 @@
  * 管理 MCP Server 的生命周期和查询
  */
 
-import { MCPServerInfo, MCPServerConfig } from './server-discovery';
+import { MCPServerInfo } from './server-discovery';
 
 /**
  * Server 状态枚举

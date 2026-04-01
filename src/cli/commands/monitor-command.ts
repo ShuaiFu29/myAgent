@@ -487,6 +487,7 @@ export class MonitorCommand {
     const exportFilename = filename || `ai-monitor-${data.sessionId}.json`;
 
     try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
       const fs = require('fs');
       fs.writeFileSync(exportFilename, JSON.stringify(data, null, 2));
       console.log(chalk.green(`\n✓ 会话数据已导出到 ${exportFilename}\n`));

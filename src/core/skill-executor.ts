@@ -4,7 +4,7 @@
  * 负责执行 Skill，处理参数验证、错误处理等
  */
 
-import type { Skill, SkillRegistry, SkillResult, SkillExecutionContext, SkillMetadata } from './skill.js';
+import type { SkillRegistry, SkillResult, SkillExecutionContext, SkillMetadata } from './skill.js';
 import type { Message } from './types.js';
 import type { ToolRegistry } from '../tools/registry.js';
 

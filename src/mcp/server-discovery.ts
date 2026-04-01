@@ -185,6 +185,7 @@ export class MCPServerDiscovery {
 
       try {
         // 尝试执行命令的帮助选项
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
         const { execSync } = require('child_process');
         try {
           execSync(`${command} --version`, { timeout, stdio: 'pipe' });

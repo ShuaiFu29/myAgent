@@ -91,7 +91,7 @@ async function handleList(
   convName: string,
   state: BranchState,
 ): Promise<void> {
-  let tree = await manager.load(convName);
+  const tree = await manager.load(convName);
   if (!tree) {
     console.log(chalk.dim(`  当前对话「${convName}」尚未创建分支树。`));
     console.log(chalk.dim('  使用 /branch new <名称> 创建第一个子分支。'));
@@ -116,7 +116,7 @@ async function handleTree(
   convName: string,
   state: BranchState,
 ): Promise<void> {
-  let tree = await manager.load(convName);
+  const tree = await manager.load(convName);
   if (!tree) {
     console.log(chalk.dim(`  当前对话「${convName}」尚未创建分支树。`));
     console.log(chalk.dim('  使用 /branch new <名称> 创建第一个子分支。'));

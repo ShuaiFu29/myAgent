@@ -232,16 +232,14 @@ export class SkillOrchestrator extends EventEmitter {
     context: WorkflowContext,
     result: WorkflowExecutionResult
   ): Promise<void> {
-    const stepMap = new Map(workflow.steps.map((step) => [step.id, step]));
     const executed = new Set<string>();
-    const executing = new Set<string>();
 
     // 构建依赖图
-    const dependencyGraph = this.buildDependencyGraph(workflow.steps);
+    const depGraph = this.buildDependencyGraph(workflow.steps);
 
     // 执行步骤
     while (executed.size < workflow.steps.length) {
-      const readySteps = this.getReadySteps(workflow.steps, executed, dependencyGraph);
+      const readySteps = this.getReadySteps(workflow.steps, executed, depGraph);
 
       if (readySteps.length === 0) {
         throw new Error('Circular dependency detected in workflow');
@@ -249,7 +247,7 @@ export class SkillOrchestrator extends EventEmitter {
 
       // 并行执行就绪的步骤
       const promises = readySteps.map((step) =>
-        this.executeStep(step, context, result, stepMap).then(() => {
+        this.executeStep(step, context, result).then(() => {
           executed.add(step.id);
         })
       );
@@ -265,7 +263,6 @@ export class SkillOrchestrator extends EventEmitter {
     step: WorkflowStep,
     context: WorkflowContext,
     result: WorkflowExecutionResult,
-    stepMap: Map<string, WorkflowStep>
   ): Promise<void> {
     const stepResult: StepExecutionResult = {
       stepId: step.id,
@@ -383,7 +380,7 @@ export class SkillOrchestrator extends EventEmitter {
   private getReadySteps(
     steps: WorkflowStep[],
     executed: Set<string>,
-    dependencyGraph: Map<string, Set<string>>
+    _dependencyGraph: Map<string, Set<string>>
   ): WorkflowStep[] {
     return steps.filter((step) => {
       if (executed.has(step.id)) {
@@ -404,7 +401,7 @@ export class SkillOrchestrator extends EventEmitter {
   private resolveInputs(
     step: WorkflowStep,
     context: WorkflowContext,
-    result: WorkflowExecutionResult
+    _result: WorkflowExecutionResult
   ): Record<string, any> {
     const inputs = { ...step.inputs };
 

@@ -145,7 +145,6 @@ export class ToolCache {
 
     // 删除旧条目（如果存在）
     if (this.cache.has(key)) {
-      const oldEntry = this.cache.get(key)!;
       this.cache.delete(key);
       this.removeFromAccessOrder(key);
     }

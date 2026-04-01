@@ -253,7 +253,6 @@ export class AnthropicProvider implements LLMProvider {
 
       // 追踪工具调用构建状态（流式下按 index 累积参数）
       const toolCallBuilders: Map<number, { id: string; name: string; arguments: string }> = new Map();
-      let thinkingBuffer = '';
       let isThinking = false;
 
       for await (const event of stream) {
@@ -264,7 +263,6 @@ export class AnthropicProvider implements LLMProvider {
             const block = event.content_block;
             if (block.type === 'thinking') {
               isThinking = true;
-              thinkingBuffer = '';
               chunk.isThinking = true;
             } else if (block.type === 'tool_use') {
               toolCallBuilders.set(event.index, {
@@ -280,13 +278,13 @@ export class AnthropicProvider implements LLMProvider {
             const delta = event.delta;
             if (delta.type === 'text_delta') {
               if (isThinking) {
-                thinkingBuffer += delta.text;
+                chunk.textDelta = delta.text;
                 chunk.isThinking = true;
               } else {
                 chunk.textDelta = delta.text;
               }
             } else if (delta.type === 'thinking_delta') {
-              thinkingBuffer += delta.thinking;
+              chunk.textDelta = delta.thinking;
               chunk.isThinking = true;
             } else if (delta.type === 'input_json_delta') {
               const builder = toolCallBuilders.get(event.index);
@@ -308,7 +306,6 @@ export class AnthropicProvider implements LLMProvider {
           case 'content_block_stop': {
             if (isThinking) {
               isThinking = false;
-              thinkingBuffer = '';
             }
             break;
           }

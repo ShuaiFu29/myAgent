@@ -11,7 +11,7 @@ import type { SkillExecutor } from '../../core/skill-executor.js';
 
 export function createSkillCommands(
   skillRegistry: SkillRegistry,
-  skillExecutor: SkillExecutor
+  _skillExecutor: SkillExecutor
 ): Command {
   const skillCmd = new Command('skill')
     .description('Skill 管理和执行命令');
@@ -42,7 +42,7 @@ export function createSkillCommands(
       for (const [category, categorySkills] of Object.entries(byCategory)) {
         console.log(chalk.bold(`${category}:`));
         for (const skill of categorySkills) {
-          console.log(`  ${chalk.green('•')} ${chalk.bold(skill.name)} ${chalk.gray(`(${skill.id)}`)}`);
+          console.log(`  ${chalk.green('•')} ${chalk.bold(skill.name)} ${chalk.gray(`(${skill.id})`)}`);
           console.log(`    ${skill.description}`);
           if (skill.tags?.length) {
             console.log(`    ${chalk.gray(`标签: ${skill.tags.join(', ')}`)}`);
@@ -65,7 +65,7 @@ export function createSkillCommands(
 
       console.log(chalk.cyan(`\n🔍 搜索结果 (${results.length} 个):\n`));
       for (const skill of results) {
-        console.log(`  ${chalk.green('•')} ${chalk.bold(skill.name)} ${chalk.gray(`(${skill.id}`)}`);
+        console.log(`  ${chalk.green('•')} ${chalk.bold(skill.name)} ${chalk.gray(`(${skill.id})`)}`);
         console.log(`    ${skill.description}`);
       }
       console.log();

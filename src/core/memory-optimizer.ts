@@ -9,7 +9,6 @@
  */
 
 import * as fs from 'fs';
-import * as path from 'path';
 
 /** 内存配置 */
 export interface MemoryConfig {
@@ -204,13 +203,10 @@ export class MemoryOptimizer {
     filePath: string,
     onChunk: (chunk: string, chunkIndex: number) => Promise<void>,
   ): Promise<FileProcessingStats> {
-    const startTime = Date.now();
-    const fileSize = fs.statSync(filePath).size;
-
     let chunksProcessed = 0;
     let peakMemoryUsage = 0;
 
-    return this.readFileStream(filePath, async (chunk, offset) => {
+    return this.readFileStream(filePath, async (chunk, _offset) => {
       const chunkText = chunk.toString('utf-8');
       await onChunk(chunkText, chunksProcessed);
       chunksProcessed++;

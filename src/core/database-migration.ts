@@ -152,10 +152,8 @@ export class DatabaseMigration {
         throw new Error(`Migration version ${version} not found`);
       }
 
-      const startTime = Date.now();
       try {
         result = await migration.down(result);
-        const duration = Date.now() - startTime;
 
         // 从历史中移除
         this.history = this.history.filter((h) => h.version !== version);
@@ -274,7 +272,7 @@ export const predefinedMigrations = {
     },
     down: async (data: any) => {
       const sessions = (data.sessions || []).map((session: any) => {
-        const { tags, archived, starred, ...rest } = session;
+        const { tags: _tags, archived: _archived, starred: _starred, ...rest } = session;
         return rest;
       });
 
@@ -309,7 +307,7 @@ export const predefinedMigrations = {
     },
     down: async (data: any) => {
       const sessions = (data.sessions || []).map((session: any) => {
-        const { stats, ...rest } = session;
+        const { stats: _stats, ...rest } = session;
         return rest;
       });
 
