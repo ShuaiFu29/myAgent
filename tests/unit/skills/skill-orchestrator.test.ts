@@ -33,7 +33,13 @@ describe('SkillOrchestrator', () => {
         id: 'test-workflow',
         name: 'Test Workflow',
         version: '1.0.0',
-        steps: [],
+        steps: [
+          {
+            id: 'step-1',
+            skillId: 'skill-1',
+            name: 'Step 1',
+          },
+        ],
       };
 
       orchestrator.defineWorkflow(workflow);
@@ -46,14 +52,26 @@ describe('SkillOrchestrator', () => {
         id: 'workflow-1',
         name: 'Workflow 1',
         version: '1.0.0',
-        steps: [],
+        steps: [
+          {
+            id: 'step-1',
+            skillId: 'skill-1',
+            name: 'Step 1',
+          },
+        ],
       };
 
       const workflow2: WorkflowDefinition = {
         id: 'workflow-2',
         name: 'Workflow 2',
         version: '1.0.0',
-        steps: [],
+        steps: [
+          {
+            id: 'step-1',
+            skillId: 'skill-1',
+            name: 'Step 1',
+          },
+        ],
       };
 
       orchestrator.defineWorkflow(workflow1);
@@ -194,7 +212,7 @@ describe('SkillOrchestrator', () => {
             name: 'Step 1',
             retryPolicy: {
               maxRetries: 2,
-              delayMs: 10,
+              delayMs: 100,
             },
           },
         ],
@@ -224,14 +242,14 @@ describe('SkillOrchestrator', () => {
             id: 'step-1',
             skillId: 'skill-1',
             name: 'Step 1',
-            timeout: 100,
+            timeout: 1000,
           },
         ],
       };
 
       orchestrator.defineWorkflow(workflow);
       orchestrator.registerSkillExecutor('skill-1', async () => {
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await new Promise((resolve) => setTimeout(resolve, 2000));
         return 'result';
       });
 

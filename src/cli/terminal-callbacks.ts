@@ -57,7 +57,7 @@ export function getLLMErrorHint(type: string, statusCode?: number): string {
 export function createTerminalCallbacks(
   workingDir?: string,
   behaviorTracker?: AIBehaviorTracker,
-  permissionChecker?: any, // PermissionChecker 实例，用于设置会话信任
+  permissionChecker?: { trustToolInSession(toolName: string): void }, // PermissionChecker 实例，用于设置会话信任
 ): AgentCallbacks {
   const spinner = new Spinner();
   const streamRenderer = new StreamRenderer();

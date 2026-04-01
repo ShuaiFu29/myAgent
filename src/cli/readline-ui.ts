@@ -173,6 +173,7 @@ export class ReadlineUI implements UIInterface {
   }
 
   clear(): void {
+    // eslint-disable-next-line no-console
     console.clear();
   }
 

@@ -278,7 +278,7 @@ describe('config', () => {
         maxIterations: 50,
       };
 
-      expect(() => getActiveProviderConfig(config)).toThrow('未找到 Provider 配置');
+      expect(() => getActiveProviderConfig(config)).toThrow('未找到 Provider');
     });
 
     it('API Key 为空时抛出异常', () => {

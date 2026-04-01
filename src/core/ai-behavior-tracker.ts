@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * AI 行为追踪器
  * 记录和追踪 AI 在对话中的所有行为、决策和操作
@@ -62,7 +63,7 @@ export interface AIActionRecord {
   
   // 操作内容
   description: string;
-  details: Record<string, any>;
+  details: Record<string, unknown>;
   
   // 思考过程
   reasoning?: string; // AI 的推理过程
@@ -70,7 +71,7 @@ export interface AIActionRecord {
   
   // 结果
   success: boolean;
-  result?: any;
+  result?: unknown;
   error?: string;
   
   // 影响
@@ -183,7 +184,7 @@ export class AIBehaviorTracker {
   public recordAction(
     type: AIActionType,
     description: string,
-    details: Record<string, any>,
+    details: Record<string, unknown>,
     priority: ActionPriority = ActionPriority.MEDIUM
   ): string {
     const actionId = this.generateActionId();
@@ -210,7 +211,7 @@ export class AIBehaviorTracker {
   public updateActionResult(
     actionId: string,
     success: boolean,
-    result?: any,
+    result?: unknown,
     error?: string,
     duration?: number
   ): void {
