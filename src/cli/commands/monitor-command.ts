@@ -264,7 +264,7 @@ export class MonitorCommand {
   /**
    * 显示操作列表
    */
-  private showActions(type?: string, options?: any): void {
+  private showActions(type?: string, options?: Record<string, unknown>): void {
     let actions = this.tracker.getActions();
 
     // 按类型过滤
@@ -309,7 +309,7 @@ export class MonitorCommand {
   /**
    * 显示决策列表
    */
-  private showDecisions(options?: any): void {
+  private showDecisions(options?: Record<string, unknown>): void {
     const decisions = this.tracker.getDecisions();
     const analyses = decisions.map(d => this.analyzer['analyzeDecision'](d));
 

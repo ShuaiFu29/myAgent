@@ -2,7 +2,7 @@
  * 远程 Skill 注册表单元测试
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { RemoteSkillRegistry, RemoteRegistryConfig } from '../../../src/skills/skill-registry-remote';
 
 describe('RemoteSkillRegistry', () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { GitWorkflowSkill } from '../../../src/skills/git-workflow';
 import { SkillRegistry } from '../../../src/core/skill';
 import type { SkillExecutionContext } from '../../../src/core/skill';

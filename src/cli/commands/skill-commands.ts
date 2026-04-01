@@ -4,6 +4,8 @@
  * 提供 Skill 管理和执行的命令
  */
 
+/* eslint-disable no-console */
+
 import { Command } from 'commander';
 import chalk from 'chalk';
 import type { SkillRegistry } from '../../core/skill.js';

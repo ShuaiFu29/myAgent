@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { CodeReviewSkill } from '../../../src/skills/code-review';
 import { SkillRegistry } from '../../../src/core/skill';
 import type { SkillExecutionContext } from '../../../src/core/skill';

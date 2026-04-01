@@ -6,8 +6,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   SkillOrchestrator,
   WorkflowDefinition,
-  WorkflowStep,
-  WorkflowContext,
 } from '../../../src/skills/skill-orchestrator';
 
 describe('SkillOrchestrator', () => {
