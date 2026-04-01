@@ -18,7 +18,6 @@ const defaultConfirmCallback: ConfirmCallback = async () => false;
 export class PermissionChecker {
   private autoApprove: boolean;
   private confirmCallback: ConfirmCallback;
-  private trustedTools: Set<string> = new Set();
   private sessionTrustedTools: Set<string> = new Set();
 
   constructor(autoApprove = false) {

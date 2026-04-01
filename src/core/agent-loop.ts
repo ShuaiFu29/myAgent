@@ -25,7 +25,7 @@ import type { RetryConfig } from './retry.js';
 import type { CostTracker } from './cost-tracker.js';
 import type { SkillRegistry } from './skill.js';
 import type { SkillExecutor } from './skill-executor.js';
-import type { AIBehaviorTracker } from './ai-behavior-tracker.js';
+import { type AIBehaviorTracker, AIActionType, ActionPriority } from './ai-behavior-tracker.js';
 import { ToolCache } from './tool-cache.js';
 import { ToolTimeoutController } from './tool-timeout.js';
 import { ErrorRecoveryManager } from './tool-error-recovery.js';
@@ -100,7 +100,7 @@ export class AgentLoop {
   
   // 死循环检测
   private recentToolCalls: Array<{ toolName: string; params: string }> = [];
-  private readonly LOOP_DETECTION_WINDOW = 5; // 检查最近 5 次工具调用
+  private readonly LOOP_DETECTION_WINDOW = 10; // 检查最近 10 次工具调用（考虑到 LLM 可能一次返回多个 tool calls）
   private readonly LOOP_DETECTION_THRESHOLD = 3; // 如果相同工具调用出现 3 次以上，认为是死循环
 
   constructor(deps: AgentLoopDeps) {
@@ -705,14 +705,19 @@ export class AgentLoop {
 
     // 记录操作到行为追踪器
     if (this.behaviorTracker) {
-      this.behaviorTracker.recordAction({
-        type: 'tool_call',
-        toolName,
-        params,
-        success: result.success,
+      const actionId = this.behaviorTracker.recordAction(
+        AIActionType.TOOL_CALL,
+        `调用工具: ${toolName}`,
+        { toolName, params, durationMs },
+        ActionPriority.MEDIUM,
+      );
+      this.behaviorTracker.updateActionResult(
+        actionId,
+        result.success,
+        undefined,
+        result.success ? undefined : result.content,
         durationMs,
-        priority: 'medium',
-      });
+      );
     }
 
     // 对超长工具结果进行截断，防止单个工具输出消耗大量 context token

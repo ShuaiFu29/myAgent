@@ -1,4 +1,5 @@
 import type { LLMProvider, Message } from './types.js';
+import { getTextContent } from './types.js';
 import { estimateTokensForText } from './context-manager.js';
 
 /**
@@ -74,7 +75,7 @@ export class Compactor {
 
     // 计算压缩前的 token 数
     const beforeTokens = estimateTokensForText(
-      systemPrompt + '\n' + messages.map((m) => m.content).join('\n')
+      systemPrompt + '\n' + messages.map((m) => getTextContent(m.content)).join('\n')
     );
 
     // 构建压缩 Prompt
@@ -94,9 +95,9 @@ export class Compactor {
       const afterTokens = estimateTokensForText(
         systemPrompt +
           '\n' +
-          summaryMessage.content +
+          getTextContent(summaryMessage.content) +
           '\n' +
-          keptMessages.map((m) => m.content).join('\n')
+          keptMessages.map((m) => getTextContent(m.content)).join('\n')
       );
 
       return {
@@ -120,7 +121,7 @@ export class Compactor {
     const conversationText = messages
       .map((msg) => {
         const role = msg.role === 'user' ? '用户' : '助手';
-        return `${role}:\n${msg.content}`;
+        return `${role}:\n${getTextContent(msg.content)}`;
       })
       .join('\n\n---\n\n');
 
