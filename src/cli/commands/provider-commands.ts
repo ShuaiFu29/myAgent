@@ -5,6 +5,7 @@
 
 import chalk from 'chalk';
 import { listAvailableProviders, loadPersistedConfig, savePersistedConfig } from '../../core/config.js';
+import { getModelContextConfig } from '../../core/model-context-limits.js';
 import type { CommandContext } from './context.js';
 
 /** 处理 /provider 命令 */
@@ -68,8 +69,11 @@ export async function cmdProvider(ctx: CommandContext, args: string[]): Promise<
       persisted.provider = providerName;
       savePersistedConfig(persisted);
 
+      const ctxConfig = getModelContextConfig(result.model);
       // eslint-disable-next-line no-console
       console.log(chalk.green(`  ✓ 已切换到 ${chalk.bold(providerName)} (${result.model})`));
+      // eslint-disable-next-line no-console
+      console.log(chalk.dim(`    上下文窗口: ${ctxConfig.maxContextTokens.toLocaleString()} tokens → maxTokens=${ctxConfig.defaultMaxTokens.toLocaleString()}`));
     } else {
       // eslint-disable-next-line no-console
       console.log(chalk.red(`  ❌ 切换失败: 缺少 API Key 或配置不完整`));
@@ -110,8 +114,11 @@ export async function cmdModel(ctx: CommandContext, args: string[]): Promise<voi
     if (newAgentLoop) {
       ctx.setAgentLoop(newAgentLoop);
       ctx.setModel(modelName);
+      const ctxConfig = getModelContextConfig(modelName);
       // eslint-disable-next-line no-console
-      console.log(chalk.green(`  ✓ 已切换到模型: ${chalk.bold(modelName)}\n`));
+      console.log(chalk.green(`  ✓ 已切换到模型: ${chalk.bold(modelName)}`));
+      // eslint-disable-next-line no-console
+      console.log(chalk.dim(`    上下文窗口: ${ctxConfig.maxContextTokens.toLocaleString()} tokens → maxTokens=${ctxConfig.defaultMaxTokens.toLocaleString()}\n`));
     } else {
       // eslint-disable-next-line no-console
       console.log(chalk.red('  ❌ 切换失败'));

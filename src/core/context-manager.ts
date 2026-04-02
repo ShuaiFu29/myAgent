@@ -204,6 +204,22 @@ export class ContextManager {
     this._cachedTotalTokens = null; // system prompt 变化，总缓存失效
   }
 
+  /** 获取当前 maxTokens 上限 */
+  getMaxTokens(): number {
+    return this.maxTokens;
+  }
+
+  /**
+   * 动态调整 maxTokens 上限
+   *
+   * 用于模型切换时自动适应不同模型的上下文窗口大小。
+   * 调整后会失效 token 总缓存，下次 estimateTokens() 会重算。
+   */
+  setMaxTokens(maxTokens: number): void {
+    this.maxTokens = maxTokens;
+    this._cachedTotalTokens = null;
+  }
+
   /** 计算单段文本的 token 数 */
   countTokens(text: string): number {
     if (this.tokenCountStrategy === 'precise' && this._tokenizer) {

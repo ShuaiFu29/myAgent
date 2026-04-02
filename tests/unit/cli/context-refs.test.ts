@@ -2,11 +2,12 @@
  * ContextRefParser 单元测试
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { ContextRefParser } from '../../../src/cli/context-refs.js';
+import type { CodeIndexer, SymbolSearchResult } from '../../../src/core/code-indexer.js';
 
 describe('ContextRefParser', () => {
   let tmpDir: string;
@@ -229,6 +230,121 @@ describe('ContextRefParser', () => {
       expect(refs.filter(r => r.type === 'file')).toHaveLength(1);
       expect(refs.filter(r => r.type === 'image')).toHaveLength(1);
       expect(refs.every(r => r.success)).toBe(true);
+    });
+  });
+
+  // =======================
+  //  @symbol: 代码符号引用
+  // =======================
+  describe('@symbol: 代码符号引用', () => {
+    it('应正确解析 @symbol: 引用', () => {
+      const refs = parser.parse('解释 @symbol:AgentLoop');
+      expect(refs).toHaveLength(1);
+      expect(refs[0].type).toBe('symbol');
+      expect(refs[0].path).toBe('AgentLoop');
+      expect(refs[0].resolvedPath).toBe(''); // symbol 不需要路径解析
+    });
+
+    it('应解析含下划线和点号的符号名', () => {
+      const refs = parser.parse('查看 @symbol:my_module.init');
+      expect(refs).toHaveLength(1);
+      expect(refs[0].path).toBe('my_module.init');
+    });
+
+    it('无 codeIndexer 时应返回错误', async () => {
+      const { text, refs } = await parser.expand('查看 @symbol:AgentLoop');
+      expect(refs).toHaveLength(1);
+      expect(refs[0].success).toBe(false);
+      expect(refs[0].error).toContain('代码索引未就绪');
+      expect(text).toContain('引用失败');
+    });
+
+    it('codeIndexer 找不到符号时应返回错误', async () => {
+      const mockIndexer = {
+        findSymbol: vi.fn().mockResolvedValue([]),
+      } as unknown as CodeIndexer;
+
+      const symbolParser = new ContextRefParser({
+        workingDir: tmpDir,
+        codeIndexer: mockIndexer,
+      });
+
+      const { refs } = await symbolParser.expand('@symbol:NoSuchSymbol');
+      expect(refs).toHaveLength(1);
+      expect(refs[0].success).toBe(false);
+      expect(refs[0].error).toContain('未找到符号');
+    });
+
+    it('应展开找到的符号为代码片段', async () => {
+      // 创建一个源文件
+      const sourceFile = path.join(tmpDir, 'agent.ts');
+      fs.writeFileSync(sourceFile, [
+        'import { something } from "./lib";',
+        '',
+        'export class AgentLoop {',
+        '  private running = false;',
+        '',
+        '  async run(input: string): Promise<void> {',
+        '    this.running = true;',
+        '    // do work',
+        '  }',
+        '}',
+      ].join('\n'));
+
+      const mockResult: SymbolSearchResult[] = [{
+        filePath: 'agent.ts',
+        symbol: {
+          name: 'AgentLoop',
+          kind: 'class',
+          exported: true,
+          line: 3,
+        },
+        score: 1.0,
+      }];
+
+      const mockIndexer = {
+        findSymbol: vi.fn().mockResolvedValue(mockResult),
+      } as unknown as CodeIndexer;
+
+      const symbolParser = new ContextRefParser({
+        workingDir: tmpDir,
+        codeIndexer: mockIndexer,
+      });
+
+      const { text, refs } = await symbolParser.expand('解释 @symbol:AgentLoop');
+      expect(refs).toHaveLength(1);
+      expect(refs[0].success).toBe(true);
+      expect(refs[0].content).toContain('class AgentLoop');
+      expect(refs[0].content).toContain('```typescript');
+      // 展开的文本应包含 <symbol> 标签
+      expect(text).toContain('<symbol name="AgentLoop">');
+      expect(text).toContain('</symbol>');
+    });
+
+    it('setCodeIndexer 应支持延迟注入', async () => {
+      const symbolParser = new ContextRefParser({ workingDir: tmpDir });
+
+      // 初始无 indexer
+      const { refs: refs1 } = await symbolParser.expand('@symbol:Foo');
+      expect(refs1[0].success).toBe(false);
+
+      // 注入 indexer
+      const mockIndexer = {
+        findSymbol: vi.fn().mockResolvedValue([]),
+      } as unknown as CodeIndexer;
+      symbolParser.setCodeIndexer(mockIndexer);
+
+      const { refs: refs2 } = await symbolParser.expand('@symbol:Foo');
+      expect(refs2[0].success).toBe(false);
+      expect(refs2[0].error).toContain('未找到符号'); // 不再是"未就绪"
+      expect(mockIndexer.findSymbol).toHaveBeenCalled();
+    });
+
+    it('应同时解析 @file: 和 @symbol: 引用', () => {
+      const refs = parser.parse('看 @file:hello.txt 和 @symbol:AgentLoop');
+      expect(refs).toHaveLength(2);
+      expect(refs[0].type).toBe('file');
+      expect(refs[1].type).toBe('symbol');
     });
   });
 });

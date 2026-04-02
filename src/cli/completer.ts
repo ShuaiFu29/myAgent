@@ -6,10 +6,12 @@
  * - @file: 文件路径补全
  * - @dir: 目录路径补全
  * - @image: 图片路径补全
+ * - @symbol: 代码符号补全（从代码索引中查询）
  */
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import type { CodeIndexer } from '../core/code-indexer.js';
 
 /** 所有已知的斜杠命令 */
 const SLASH_COMMANDS = [
@@ -88,6 +90,8 @@ const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bm
 
 export interface CompleterOptions {
   workingDir: string;
+  /** 代码索引器（用于 @symbol: 补全，可选，支持延迟注入） */
+  codeIndexer?: CodeIndexer | null;
 }
 
 /**
@@ -97,8 +101,10 @@ export interface CompleterOptions {
  */
 export function createCompleter(options: CompleterOptions) {
   const workingDir = options.workingDir;
+  /** 内部持有索引器引用，支持通过 setCodeIndexer 延迟注入 */
+  let codeIndexer: CodeIndexer | null = options.codeIndexer ?? null;
 
-  return function completer(line: string): [string[], string] {
+  function completer(line: string): [string[], string] {
     // 1. 斜杠命令补全
     if (line.startsWith('/')) {
       return completeSlashCommand(line);
@@ -122,9 +128,22 @@ export function createCompleter(options: CompleterOptions) {
       return completeFilePath(imageMatch[1], '@image:', workingDir, false, IMAGE_EXTENSIONS);
     }
 
+    // 5. @symbol: 代码符号补全
+    const symbolMatch = line.match(/@symbol:(\S*)$/);
+    if (symbolMatch) {
+      return completeSymbol(symbolMatch[1], codeIndexer);
+    }
+
     // 无补全
     return [[], line];
+  }
+
+  /** 注入/更新代码索引器 */
+  completer.setCodeIndexer = (indexer: CodeIndexer | null) => {
+    codeIndexer = indexer;
   };
+
+  return completer;
 }
 
 /** 斜杠命令补全 */
@@ -226,6 +245,59 @@ function completeFilePath(
 
       const suffix = entry.isDirectory() ? '/' : '';
       hits.push(prefix + entryPath + suffix);
+    }
+
+    return [hits, prefix + partial];
+  } catch {
+    return [[], prefix + partial];
+  }
+}
+
+/**
+ * 代码符号补全
+ *
+ * 从代码索引的内存缓存中同步查找匹配符号。
+ * readline completer 要求同步返回，因此使用 getIndex() 的缓存版本
+ * （不触发异步 I/O）。
+ */
+function completeSymbol(
+  partial: string,
+  codeIndexer: CodeIndexer | null,
+): [string[], string] {
+  const prefix = '@symbol:';
+
+  if (!codeIndexer || !partial) {
+    return [[], prefix + partial];
+  }
+
+  try {
+    // 同步方式从缓存中获取索引（不触发磁盘读取）
+    // CodeIndexer._cachedIndex 是 private，但 loadIndex() 会优先返回缓存
+    // 这里通过类型断言访问内部缓存，确保纯同步操作
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const cachedIndex = (codeIndexer as any)._cachedIndex;
+    if (!cachedIndex) {
+      return [[], prefix + partial];
+    }
+
+    const lowerPartial = partial.toLowerCase();
+    const hits: string[] = [];
+    const seen = new Set<string>();
+
+    for (const file of cachedIndex.files) {
+      for (const symbol of file.symbols) {
+        if (!symbol.exported) continue;
+        const lowerName = symbol.name.toLowerCase();
+        if (!lowerName.startsWith(lowerPartial)) continue;
+        if (seen.has(symbol.name)) continue;
+
+        seen.add(symbol.name);
+        hits.push(prefix + symbol.name);
+
+        // 最多补全 15 个结果（避免刷屏）
+        if (hits.length >= 15) break;
+      }
+      if (hits.length >= 15) break;
     }
 
     return [hits, prefix + partial];

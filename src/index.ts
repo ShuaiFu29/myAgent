@@ -67,6 +67,7 @@ import { AutoUpdater } from './core/auto-updater.js';
 import { CircuitBreakerRegistry } from './core/circuit-breaker.js';
 import { TokenAnalytics } from './core/token-analytics.js';
 import { ErrorRecoveryManager } from './core/tool-error-recovery.js';
+import { getRecommendedMaxTokens, getModelContextConfig } from './core/model-context-limits.js';
 
 // 初始化全局日志系统（写入 ~/.my-agent/logs/agent.log）
 LogManager.getInstance().initialize({
@@ -413,10 +414,12 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
   };
 
   const systemPrompt = buildSystemPrompt({ workingDir, projectContext, memoryContent, indexContext, gitContext });
+  const initialMaxTokens = getRecommendedMaxTokens(providerConfig.model);
   const contextManager = new ContextManager({
     systemPrompt,
-    maxTokens: 32_000,
+    maxTokens: initialMaxTokens,
   });
+  log(chalk.dim(`  上下文窗口: ${getModelContextConfig(providerConfig.model).maxContextTokens.toLocaleString()} tokens (maxTokens=${initialMaxTokens.toLocaleString()})`));
 
   // 6. 初始化会话管理器 & 恢复会话（仅交互模式）
   const sessionManager = new SessionManager();
@@ -541,6 +544,10 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
       model: modelName,
     };
     try {
+      // 自动适应新模型的上下文窗口
+      const newMaxTokens = getRecommendedMaxTokens(modelName);
+      contextManager.setMaxTokens(newMaxTokens);
+
       const newAgentLoop = createAgentLoopInstance({
         providerConfig: newProviderConfig,
         maxIterations: config.maxIterations,
@@ -579,6 +586,10 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
       baseURL: builtin.baseURL,
       model: builtin.model,
     };
+
+    // 自动适应新 Provider 默认模型的上下文窗口
+    const newMaxTokens = getRecommendedMaxTokens(builtin.model);
+    contextManager.setMaxTokens(newMaxTokens);
 
     const newAgentLoop = createAgentLoopInstance({
       providerConfig: newProviderConfig,

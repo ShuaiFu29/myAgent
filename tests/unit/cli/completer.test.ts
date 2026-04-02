@@ -7,6 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { createCompleter } from '../../../src/cli/completer.js';
+import type { CodeIndexer } from '../../../src/core/code-indexer.js';
 
 describe('createCompleter', () => {
   let tmpDir: string;
@@ -242,6 +243,121 @@ describe('createCompleter', () => {
     it('空输入不触发补全', () => {
       const [hits] = completer('');
       expect(hits).toEqual([]);
+    });
+  });
+
+  // =======================
+  //  @symbol: 代码符号补全
+  // =======================
+  describe('@symbol: 代码符号补全', () => {
+    it('无 codeIndexer 时应返回空结果', () => {
+      const [hits, partial] = completer('@symbol:Agent');
+      expect(hits).toEqual([]);
+      expect(partial).toBe('@symbol:Agent');
+    });
+
+    it('空 partial 时应返回空结果', () => {
+      const [hits] = completer('@symbol:');
+      expect(hits).toEqual([]);
+    });
+
+    it('有 codeIndexer 但无缓存时应返回空结果', () => {
+      const mockIndexer = {} as CodeIndexer;
+      const comp = createCompleter({ workingDir: tmpDir, codeIndexer: mockIndexer });
+      const [hits] = comp('@symbol:Agent');
+      expect(hits).toEqual([]);
+    });
+
+    it('应从缓存索引中补全符号', () => {
+      const mockIndexer = {
+        _cachedIndex: {
+          files: [
+            {
+              symbols: [
+                { name: 'AgentLoop', kind: 'class', exported: true, line: 10 },
+                { name: 'AgentConfig', kind: 'interface', exported: true, line: 1 },
+                { name: 'privateHelper', kind: 'function', exported: false, line: 20 },
+                { name: 'AgentError', kind: 'class', exported: true, line: 30 },
+              ],
+            },
+          ],
+        },
+      } as unknown as CodeIndexer;
+
+      const comp = createCompleter({ workingDir: tmpDir, codeIndexer: mockIndexer });
+      const [hits, partial] = comp('@symbol:Agent');
+      expect(partial).toBe('@symbol:Agent');
+      expect(hits).toContain('@symbol:AgentLoop');
+      expect(hits).toContain('@symbol:AgentConfig');
+      expect(hits).toContain('@symbol:AgentError');
+      // 非 exported 的不应出现
+      expect(hits).not.toContain('@symbol:privateHelper');
+    });
+
+    it('应去重相同名称的符号', () => {
+      const mockIndexer = {
+        _cachedIndex: {
+          files: [
+            { symbols: [{ name: 'Foo', kind: 'class', exported: true, line: 1 }] },
+            { symbols: [{ name: 'Foo', kind: 'class', exported: true, line: 5 }] },
+          ],
+        },
+      } as unknown as CodeIndexer;
+
+      const comp = createCompleter({ workingDir: tmpDir, codeIndexer: mockIndexer });
+      const [hits] = comp('@symbol:Fo');
+      expect(hits).toEqual(['@symbol:Foo']);
+    });
+
+    it('应限制最多 15 个结果', () => {
+      const symbols = Array.from({ length: 20 }, (_, i) => ({
+        name: `Symbol${i}`,
+        kind: 'class',
+        exported: true,
+        line: i + 1,
+      }));
+      const mockIndexer = {
+        _cachedIndex: { files: [{ symbols }] },
+      } as unknown as CodeIndexer;
+
+      const comp = createCompleter({ workingDir: tmpDir, codeIndexer: mockIndexer });
+      const [hits] = comp('@symbol:Symbol');
+      expect(hits.length).toBeLessThanOrEqual(15);
+    });
+
+    it('setCodeIndexer 应支持延迟注入', () => {
+      const comp = createCompleter({ workingDir: tmpDir });
+
+      // 初始无 indexer
+      const [hits1] = comp('@symbol:Agent');
+      expect(hits1).toEqual([]);
+
+      // 注入 indexer
+      const mockIndexer = {
+        _cachedIndex: {
+          files: [
+            { symbols: [{ name: 'AgentLoop', kind: 'class', exported: true, line: 10 }] },
+          ],
+        },
+      } as unknown as CodeIndexer;
+      comp.setCodeIndexer(mockIndexer);
+
+      const [hits2] = comp('@symbol:Agent');
+      expect(hits2).toContain('@symbol:AgentLoop');
+    });
+
+    it('行中间包含 @symbol: 也应补全', () => {
+      const mockIndexer = {
+        _cachedIndex: {
+          files: [
+            { symbols: [{ name: 'MyClass', kind: 'class', exported: true, line: 1 }] },
+          ],
+        },
+      } as unknown as CodeIndexer;
+
+      const comp = createCompleter({ workingDir: tmpDir, codeIndexer: mockIndexer });
+      const [hits] = comp('解释 @symbol:My');
+      expect(hits).toContain('@symbol:MyClass');
     });
   });
 });

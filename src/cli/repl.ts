@@ -254,7 +254,10 @@ export class REPL {
     this.circuitBreaker = options.circuitBreaker;
     this.tokenAnalytics = options.tokenAnalytics;
     this.onReady = options.onReady;
-    this.contextRefParser = new ContextRefParser({ workingDir: process.cwd() });
+    this.contextRefParser = new ContextRefParser({
+      workingDir: process.cwd(),
+      codeIndexer: options.codeIndexer ?? null,
+    });
 
     // 后台任务完成通知 → 入队，避免直接 console.log 打断 readline prompt
     if (this.backgroundTaskManager) {
@@ -271,7 +274,10 @@ export class REPL {
         this.pendingMessages.push(lines.join('\n'));
       });
     }
-    this.completer = createCompleter({ workingDir: process.cwd() });
+    this.completer = createCompleter({
+      workingDir: process.cwd(),
+      codeIndexer: options.codeIndexer ?? null,
+    });
     // 初始化行为追踪器和监控命令
     this.behaviorTracker = new AIBehaviorTracker();
     this.monitorCommand = new MonitorCommand(this.behaviorTracker);

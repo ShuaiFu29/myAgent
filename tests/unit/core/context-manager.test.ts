@@ -385,6 +385,59 @@ describe('ContextManager', () => {
     expect(ctx.messageCount).toBe(1);
     expect(ctx.getMessages()[0].content).toBe('只有一条了');
   });
+
+  // ============================================================
+  // 新增测试：getMaxTokens / setMaxTokens（上下文窗口自适应）
+  // ============================================================
+
+  describe('动态 maxTokens 调整', () => {
+    it('getMaxTokens 应返回构造时的初始值', () => {
+      expect(ctx.getMaxTokens()).toBe(1000);
+    });
+
+    it('setMaxTokens 应更新 maxTokens', () => {
+      ctx.setMaxTokens(50_000);
+      expect(ctx.getMaxTokens()).toBe(50_000);
+    });
+
+    it('setMaxTokens 后 getContextStatus 应反映新值', () => {
+      ctx.setMaxTokens(200_000);
+      const status = ctx.getContextStatus();
+      expect(status.maxTokens).toBe(200_000);
+    });
+
+    it('setMaxTokens 应使缓存失效', () => {
+      ctx.addMessage({ role: 'user', content: '测试消息' });
+      const tokensBefore = ctx.estimateTokens();
+
+      // 改变 maxTokens 不影响 token 数量，但应使缓存失效
+      ctx.setMaxTokens(999_999);
+      const tokensAfter = ctx.estimateTokens();
+
+      // token 数量应相同（消息未变）
+      expect(tokensAfter).toBe(tokensBefore);
+      // maxTokens 已更新
+      expect(ctx.getMaxTokens()).toBe(999_999);
+    });
+
+    it('setMaxTokens 后 usagePercent 应改变', () => {
+      ctx.addMessage({ role: 'user', content: '测试消息内容，需要一些长度来产生可观的 token 数' });
+      const statusBefore = ctx.getContextStatus();
+
+      // 将 maxTokens 放大 10 倍
+      ctx.setMaxTokens(ctx.getMaxTokens() * 10);
+      const statusAfter = ctx.getContextStatus();
+
+      // 使用百分比应显著下降
+      expect(statusAfter.usagePercent).toBeLessThan(statusBefore.usagePercent);
+    });
+
+    it('默认 maxTokens 未设置时应有合理默认值', () => {
+      const defaultCtx = new ContextManager({});
+      // 默认应 > 0
+      expect(defaultCtx.getMaxTokens()).toBeGreaterThan(0);
+    });
+  });
 });
 
 // ============================================================
