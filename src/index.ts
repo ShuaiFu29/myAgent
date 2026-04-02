@@ -42,7 +42,7 @@ import { createGitStashTool } from './tools/git-stash.js';
 import { createGitResetTool } from './tools/git-reset.js';
 import { createPatchFileTool } from './tools/patch-file.js';
 import { createTestRunnerTool } from './tools/test-runner.js';
-import { buildGitContextForPrompt } from './core/git-context.js';
+import { buildGitContextForPrompt, invalidateGitContextCache } from './core/git-context.js';
 import { createFindSymbolTool } from './tools/find-symbol.js';
 import { SessionManager } from './core/session.js';
 import { scanProject, formatProjectContext } from './core/project-scanner.js';

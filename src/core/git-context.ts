@@ -179,16 +179,52 @@ export function collectGitContext(options: GitContextOptions): GitContextInfo {
 }
 
 /**
+ * Git 上下文缓存，避免每次 System Prompt 重建时都执行多个 git 命令。
+ * TTL 默认 10 秒 — 在用户正常交互节奏下足够新鲜，又避免了高频 execSync。
+ */
+const gitContextCache: {
+  workingDir: string;
+  result: string | undefined;
+  timestamp: number;
+} = { workingDir: '', result: undefined, timestamp: 0 };
+
+const GIT_CONTEXT_CACHE_TTL_MS = 10_000; // 10 秒
+
+/**
  * 生成 Git 上下文文本（用于 System Prompt 注入）。
  * 如果不是 Git 仓库或获取失败，返回 undefined（不注入）。
+ *
+ * 内置 TTL 缓存：同一目录在 10 秒内的连续调用直接返回缓存结果，
+ * 避免 onIndexChange / 分支切换等高频场景下阻塞事件循环。
  */
 export function buildGitContextForPrompt(workingDir: string): string | undefined {
+  const now = Date.now();
+  if (
+    gitContextCache.workingDir === workingDir &&
+    now - gitContextCache.timestamp < GIT_CONTEXT_CACHE_TTL_MS
+  ) {
+    return gitContextCache.result;
+  }
+
   try {
     const info = collectGitContext({ workingDir });
-    if (!info.isGitRepo || !info.contextText) return undefined;
-    return info.contextText;
+    const result = info.isGitRepo && info.contextText ? info.contextText : undefined;
+    gitContextCache.workingDir = workingDir;
+    gitContextCache.result = result;
+    gitContextCache.timestamp = now;
+    return result;
   } catch {
-    // Git 操作失败不应影响主流程
+    // Git 操作失败不应影响主流程，缓存失败结果以避免连续重试
+    gitContextCache.workingDir = workingDir;
+    gitContextCache.result = undefined;
+    gitContextCache.timestamp = now;
     return undefined;
   }
+}
+
+/**
+ * 清除 Git 上下文缓存（测试用、或分支切换后强制刷新）。
+ */
+export function invalidateGitContextCache(): void {
+  gitContextCache.timestamp = 0;
 }
