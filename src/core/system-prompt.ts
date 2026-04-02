@@ -26,6 +26,8 @@ export interface SystemPromptContext {
    * 仅在有分支上下文时注入，与全局/项目 MEMORY.md 隔离。
    */
   branchMemory?: string;
+  /** Git 仓库状态上下文（由 git-context 模块生成） */
+  gitContext?: string;
 }
 
 /** 构建完整的 System Prompt */
@@ -43,6 +45,10 @@ export function buildSystemPrompt(context: SystemPromptContext): string {
 
   if (context.projectContext) {
     sections.push(context.projectContext);
+  }
+
+  if (context.gitContext) {
+    sections.push(context.gitContext);
   }
 
   if (context.indexContext) {
@@ -123,7 +129,12 @@ function buildToolUsageSection(): string {
 - **delete_file**: 删除文件。删除目录需设置 recursive=true。
 - **create_directory**: 创建目录（含父目录，类似 mkdir -p）。
 - **git_branch**: 管理 Git 分支（list/create/delete/current）。
-- **git_checkout**: 切换或创建 Git 分支（可 -b 方式同时创建）。`;
+- **git_checkout**: 切换或创建 Git 分支（可 -b 方式同时创建）。
+- **test_runner**: 自动检测项目测试框架并执行测试。支持 vitest/jest/mocha/pytest/go/cargo 等框架。
+  - 可以运行全部测试（留空 target）或指定文件/目录的测试
+  - 支持 grep 按名称模式过滤测试用例
+  - 输出包含结构化的测试结果摘要（统计 + 失败详情）
+  - 推荐在修改代码后使用此工具验证改动是否引入回归`;
 }
 
 function buildOutputSection(): string {

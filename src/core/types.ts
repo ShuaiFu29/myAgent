@@ -112,6 +112,10 @@ export interface TokenUsage {
   prompt_tokens: number;
   completion_tokens: number;
   total_tokens: number;
+  /** Anthropic Prompt Caching: 从缓存读取的 token 数（成本降低 90%） */
+  cache_read_tokens?: number;
+  /** Anthropic Prompt Caching: 新写入缓存的 token 数（首次缓存成本增加 25%） */
+  cache_creation_tokens?: number;
 }
 
 /** LLM Provider 抽象接口 */

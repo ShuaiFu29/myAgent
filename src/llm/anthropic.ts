@@ -37,6 +37,14 @@ export interface AnthropicProviderConfig {
   enableThinking?: boolean;
   /** 思考 token 预算，enableThinking=true 时生效，默认 4000 */
   thinkingBudget?: number;
+  /**
+   * 是否启用 Prompt Caching（Beta）。
+   * 启用后会为 system prompt 和工具定义添加 cache_control 标记，
+   * Anthropic 会自动缓存这些前缀，后续请求命中缓存时 prompt token 价格降低 90%。
+   * 仅支持 claude-3-5-sonnet、claude-3-5-haiku、claude-3-opus 及更新模型。
+   * 默认 true。
+   */
+  enablePromptCaching?: boolean;
 }
 
 // ── 内部类型映射 ───────────────────────────────────────────────
@@ -56,6 +64,7 @@ function toAnthropicTool(tool: ToolDefinition): Anthropic.Tool {
 /** 将通用 Message[] 转换为 Anthropic 消息格式 */
 function toAnthropicMessages(
   messages: Message[],
+  enablePromptCaching = false,
 ): { systemPrompt: string; anthropicMessages: Anthropic.MessageParam[] } {
   let systemPrompt = '';
   const anthropicMessages: Anthropic.MessageParam[] = [];
@@ -118,6 +127,44 @@ function toAnthropicMessages(
         anthropicMessages.push({ role: 'user', content: [toolResultBlock] });
       }
       continue;
+    }
+  }
+
+  // Prompt Caching: 为最后一条 user 消息添加 cache_control 标记。
+  // 这使得 system prompt + tools + 历史对话前缀都成为可缓存前缀，
+  // 每轮新增的 user 消息成为缓存断点。
+  if (enablePromptCaching && anthropicMessages.length > 0) {
+    // 从后往前找最后一条 user 消息
+    for (let i = anthropicMessages.length - 1; i >= 0; i--) {
+      const msg = anthropicMessages[i];
+      if (msg.role === 'user') {
+        if (typeof msg.content === 'string') {
+          // 将 string 内容转为带 cache_control 的 TextBlockParam[]
+          anthropicMessages[i] = {
+            role: 'user',
+            content: [
+              {
+                type: 'text' as const,
+                text: msg.content,
+                cache_control: { type: 'ephemeral' as const },
+              },
+            ],
+          } as Anthropic.MessageParam;
+        } else if (Array.isArray(msg.content) && msg.content.length > 0) {
+          // 为最后一个内容块添加 cache_control
+          const blocks = [...msg.content] as Anthropic.ContentBlockParam[];
+          const lastBlock = blocks[blocks.length - 1];
+          blocks[blocks.length - 1] = {
+            ...lastBlock,
+            cache_control: { type: 'ephemeral' as const },
+          } as Anthropic.ContentBlockParam;
+          anthropicMessages[i] = {
+            role: 'user',
+            content: blocks,
+          };
+        }
+        break;
+      }
     }
   }
 
@@ -195,6 +242,7 @@ export class AnthropicProvider implements LLMProvider {
   private defaultModel: string;
   private enableThinking: boolean;
   private thinkingBudget: number;
+  private enablePromptCaching: boolean;
 
   constructor(config: AnthropicProviderConfig) {
     this.client = new Anthropic({
@@ -205,6 +253,7 @@ export class AnthropicProvider implements LLMProvider {
     this.defaultModel = config.defaultModel ?? 'claude-3-5-sonnet-20241022';
     this.enableThinking = config.enableThinking ?? false;
     this.thinkingBudget = config.thinkingBudget ?? 4_000;
+    this.enablePromptCaching = config.enablePromptCaching ?? true;
   }
 
   /**
@@ -212,7 +261,10 @@ export class AnthropicProvider implements LLMProvider {
    */
   async chat(request: ChatRequest): Promise<ChatResponse> {
     try {
-      const { systemPrompt, anthropicMessages } = toAnthropicMessages(request.messages);
+      const { systemPrompt, anthropicMessages } = toAnthropicMessages(
+        request.messages,
+        this.enablePromptCaching,
+      );
 
       const params = this.buildParams(request, systemPrompt, anthropicMessages);
       const response = await this.client.messages.create(
@@ -221,6 +273,11 @@ export class AnthropicProvider implements LLMProvider {
 
       const toolCalls = extractToolCalls(response.content);
       const text = extractText(response.content);
+
+      // 提取缓存统计（Prompt Caching 返回值）
+      const cacheUsage = response.usage as unknown as Record<string, unknown>;
+      const cacheReadTokens = (cacheUsage.cache_read_input_tokens as number) ?? 0;
+      const cacheCreationTokens = (cacheUsage.cache_creation_input_tokens as number) ?? 0;
 
       return {
         id: response.id,
@@ -231,6 +288,8 @@ export class AnthropicProvider implements LLMProvider {
           prompt_tokens: response.usage.input_tokens,
           completion_tokens: response.usage.output_tokens,
           total_tokens: response.usage.input_tokens + response.usage.output_tokens,
+          cache_read_tokens: cacheReadTokens,
+          cache_creation_tokens: cacheCreationTokens,
         },
       };
     } catch (error) {
@@ -243,7 +302,10 @@ export class AnthropicProvider implements LLMProvider {
    */
   async *chatStream(request: ChatRequest): AsyncIterable<StreamChunk> {
     try {
-      const { systemPrompt, anthropicMessages } = toAnthropicMessages(request.messages);
+      const { systemPrompt, anthropicMessages } = toAnthropicMessages(
+        request.messages,
+        this.enablePromptCaching,
+      );
 
       const params = this.buildParams(request, systemPrompt, anthropicMessages, true);
 
@@ -375,11 +437,35 @@ export class AnthropicProvider implements LLMProvider {
     };
 
     if (systemPrompt) {
-      params.system = systemPrompt;
+      if (this.enablePromptCaching) {
+        // Prompt Caching: 将 system prompt 作为带 cache_control 的内容块。
+        // Anthropic 会缓存 system 前缀，后续请求命中时 prompt token 成本降低 90%。
+        // system 字段支持 TextBlockParam[] 格式，每个块可以独立设置 cache_control。
+        params.system = [
+          {
+            type: 'text' as const,
+            text: systemPrompt,
+            cache_control: { type: 'ephemeral' as const },
+          },
+        ];
+      } else {
+        params.system = systemPrompt;
+      }
     }
 
     if (request.tools && request.tools.length > 0) {
-      params.tools = request.tools.map(toAnthropicTool);
+      const tools = request.tools.map(toAnthropicTool);
+      if (this.enablePromptCaching && tools.length > 0) {
+        // 为最后一个工具定义添加 cache_control 标记。
+        // Anthropic Prompt Caching 要求 cache 断点放在工具列表末尾，
+        // 这样整个 tools 数组都会被缓存。
+        const lastTool = tools[tools.length - 1];
+        tools[tools.length - 1] = {
+          ...lastTool,
+          cache_control: { type: 'ephemeral' as const },
+        } as Anthropic.Tool;
+      }
+      params.tools = tools;
       // 允许模型自动决定是否调用工具
       params.tool_choice = { type: 'auto' };
     }

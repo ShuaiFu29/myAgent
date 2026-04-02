@@ -107,9 +107,11 @@ describe('AnthropicProvider', () => {
       const response = await provider.chat(request);
 
       expect(response.content).toBe('Response');
-      // 验证 system 消息被正确传递给 API
+      // 验证 system 消息被正确传递给 API（启用 prompt caching 后为 TextBlockParam[]）
       const callArgs = mockClient.messages.create.mock.calls[0][0];
-      expect(callArgs.system).toBe('You are helpful');
+      expect(callArgs.system).toEqual([
+        { type: 'text', text: 'You are helpful', cache_control: { type: 'ephemeral' } },
+      ]);
     });
 
     it('应该正确处理多模态内容（文本 + 图片）', async () => {

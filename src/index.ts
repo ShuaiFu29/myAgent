@@ -41,6 +41,8 @@ import { createGitPullTool } from './tools/git-pull.js';
 import { createGitStashTool } from './tools/git-stash.js';
 import { createGitResetTool } from './tools/git-reset.js';
 import { createPatchFileTool } from './tools/patch-file.js';
+import { createTestRunnerTool } from './tools/test-runner.js';
+import { buildGitContextForPrompt } from './core/git-context.js';
 import { createFindSymbolTool } from './tools/find-symbol.js';
 import { SessionManager } from './core/session.js';
 import { scanProject, formatProjectContext } from './core/project-scanner.js';
@@ -153,6 +155,7 @@ function createToolRegistry(
   toolRegistry.register(createGitStashTool(workingDir));
   toolRegistry.register(createGitResetTool(workingDir));
   toolRegistry.register(createPatchFileTool(workingDir, editTracker));
+  toolRegistry.register(createTestRunnerTool(workingDir));
   // find_symbol 依赖代码索引器，仅在索引器存在时注册
   if (codeIndexer) {
     toolRegistry.register(createFindSymbolTool(workingDir, codeIndexer));
@@ -184,6 +187,7 @@ function createAgentLoopInstance(opts: {
           baseURL: opts.providerConfig.baseURL,
           enableThinking: (opts.providerConfig as Record<string, unknown>).enableThinking as boolean | undefined,
           thinkingBudget: (opts.providerConfig as Record<string, unknown>).thinkingBudget as number | undefined,
+          enablePromptCaching: true, // 默认启用 Prompt Caching，降低 API 成本
         })
       : new OpenAICompatProvider({
           apiKey: opts.providerConfig.apiKey,
@@ -367,7 +371,13 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
     // 扫描失败不阻塞启动
   }
 
-  // 5.5 代码库索引（已在步骤 3 初始化，交互模式下后台异步构建，不阻塞启动）
+  // 5.5 Git 上下文感知
+  const gitContext = buildGitContextForPrompt(workingDir);
+  if (gitContext) {
+    log(chalk.dim('  Git: 已检测仓库状态'));
+  }
+
+  // 5.6 代码库索引（已在步骤 3 初始化，交互模式下后台异步构建，不阻塞启动）
   let indexContext: string | undefined;
   let indexedFiles = 0;
   let indexedSymbols = 0;
@@ -378,16 +388,19 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
    */
   const buildCurrentSystemPrompt = async (branchMemory?: string): Promise<string> => {
     const freshMemory = await memoryManager.loadMemory();
+    // 每次重建时刷新 Git 上下文（反映最新的工作区状态）
+    const freshGitContext = buildGitContextForPrompt(workingDir);
     return buildSystemPrompt({
       workingDir,
       projectContext,
       memoryContent: freshMemory ?? undefined,
       indexContext,
       branchMemory: branchMemory ?? undefined,
+      gitContext: freshGitContext,
     });
   };
 
-  const systemPrompt = buildSystemPrompt({ workingDir, projectContext, memoryContent, indexContext });
+  const systemPrompt = buildSystemPrompt({ workingDir, projectContext, memoryContent, indexContext, gitContext });
   const contextManager = new ContextManager({
     systemPrompt,
     maxTokens: 32_000,
