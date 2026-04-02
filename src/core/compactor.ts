@@ -1,6 +1,7 @@
 import type { LLMProvider, Message } from './types.js';
 import { getTextContent } from './types.js';
 import { estimateTokensForText } from './context-manager.js';
+import { SemanticChunker } from './semantic-chunker.js';
 
 /**
  * 上下文压缩结果
@@ -28,6 +29,8 @@ export interface CompactorOptions {
   model: string;
   /** 最大保留的最近消息数（不参与压缩） */
   keepRecentCount?: number;
+  /** 是否启用语义分片（默认 true） */
+  enableSemanticChunking?: boolean;
 }
 
 /**
@@ -40,11 +43,13 @@ export class Compactor {
   private provider: LLMProvider;
   private model: string;
   private keepRecentCount: number;
+  private semanticChunker: SemanticChunker | null;
 
   constructor(options: CompactorOptions) {
     this.provider = options.provider;
     this.model = options.model;
     this.keepRecentCount = options.keepRecentCount ?? 4;
+    this.semanticChunker = (options.enableSemanticChunking ?? true) ? new SemanticChunker() : null;
   }
 
   /**
@@ -78,8 +83,10 @@ export class Compactor {
       systemPrompt + '\n' + messages.map((m) => getTextContent(m.content)).join('\n')
     );
 
-    // 构建压缩 Prompt
-    const compactPrompt = this.buildCompactPrompt(messagesToCompress);
+    // 构建压缩 Prompt（如果启用了语义分片，使用增强模式）
+    const compactPrompt = this.semanticChunker
+      ? this.buildSemanticCompactPrompt(messagesToCompress)
+      : this.buildCompactPrompt(messagesToCompress);
 
     try {
       // 调用 LLM 生成摘要
@@ -140,6 +147,35 @@ ${conversationText}
 ---
 
 请生成摘要（直接输出摘要内容，不需要前缀）：`;
+  }
+
+  /**
+   * 构建语义增强的压缩 Prompt（使用 SemanticChunker 分片后的结果）
+   */
+  private buildSemanticCompactPrompt(messages: Message[]): string {
+    const chunks = this.semanticChunker!.chunk(messages);
+    const formattedChunks = this.semanticChunker!.formatForCompaction(chunks);
+
+    return `请将以下按主题分组的对话历史总结为简洁摘要。
+
+每个主题块已标注了重要性评分和关键实体（文件路径、代码符号、技术决策），
+请确保摘要中保留所有标注的关键实体信息。
+
+在摘要中请保留：
+1. 所有涉及的文件路径和代码变更
+2. 用户的核心需求和每个主题的目标
+3. 重要的技术决策及其理由
+4. 已解决的问题和错误修复
+5. 未完成的任务或待办事项
+
+重要性评分高的主题应该有更详细的摘要，低重要性的可以简略概述。
+
+分组对话历史：
+===
+${formattedChunks}
+===
+
+请生成结构化摘要（直接输出摘要内容，不需要前缀）：`;
   }
 
   /**

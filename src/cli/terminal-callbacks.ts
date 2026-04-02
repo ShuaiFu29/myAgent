@@ -63,6 +63,8 @@ export function createTerminalCallbacks(
   const streamRenderer = new StreamRenderer();
   const progressTracker = new ToolProgressTracker();
   let headerPrinted = false; // 追踪本轮是否已打印 Assistant 标题
+  let thinkingHeaderPrinted = false; // 追踪是否已打印思考过程标题
+  const isTTY = process.stdout.isTTY ?? false;
 
   return {
     onTextChunk(text: string) {
@@ -232,11 +234,44 @@ export function createTerminalCallbacks(
            50
          );
        }
+       thinkingHeaderPrinted = false;
        spinner.start('思考中...');
+     },
+
+     onThinkingChunk(text: string) {
+       // 首次收到 thinking chunk 时，停止 spinner 并显示思考标题
+       if (!thinkingHeaderPrinted) {
+         spinner.stop();
+         // eslint-disable-next-line no-console
+         console.log(chalk.dim('\n  💭 Thinking'));
+         thinkingHeaderPrinted = true;
+       }
+
+       if (!isTTY) {
+         process.stdout.write(text);
+         return;
+       }
+
+       // 灰色 gutter + 灰色文本展示思考过程
+       let output = '';
+       for (const ch of text) {
+         if (ch === '\n') {
+           output += '\n';
+         } else {
+           output += ch;
+         }
+       }
+       process.stdout.write(chalk.dim(output));
      },
 
      onThinkingEnd() {
        spinner.stop();
+       if (thinkingHeaderPrinted) {
+         // 思考过程结束，输出分隔线
+         // eslint-disable-next-line no-console
+         console.log(chalk.dim('\n  ── thinking end ──\n'));
+         thinkingHeaderPrinted = false;
+       }
      },
 
     // ── 批量并发工具回调 ──

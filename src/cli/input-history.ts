@@ -111,6 +111,28 @@ export class InputHistory {
     return [...this.entries].reverse();
   }
 
+  /**
+   * 搜索历史记录（模糊匹配，大小写不敏感）
+   *
+   * @param query 搜索关键词
+   * @param limit 最多返回几条（默认 20）
+   * @returns 匹配的历史记录（从新到旧）
+   */
+  search(query: string, limit: number = 20): string[] {
+    if (!query.trim()) return [];
+    const lowerQuery = query.toLowerCase();
+    const results: string[] = [];
+
+    // 从最新到最旧遍历
+    for (let i = this.entries.length - 1; i >= 0 && results.length < limit; i--) {
+      if (this.entries[i].toLowerCase().includes(lowerQuery)) {
+        results.push(this.entries[i]);
+      }
+    }
+
+    return results;
+  }
+
   /** 获取历史记录数量 */
   get count(): number {
     return this.entries.length;

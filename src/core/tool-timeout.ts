@@ -65,13 +65,15 @@ export class ToolTimeoutController {
    *
    * @param toolName 工具名称
    * @param executeFn 工具执行函数
+   * @param overrideTimeoutMs 可选的超时覆盖值（由自适应超时管理器提供）
    * @returns 执行结果或超时错误
    */
   async executeWithTimeout<T>(
     toolName: string,
     executeFn: () => Promise<T>,
+    overrideTimeoutMs?: number,
   ): Promise<T> {
-    const timeoutMs = this.getTimeout(toolName);
+    const timeoutMs = overrideTimeoutMs ?? this.getTimeout(toolName);
     const timeoutId = `${toolName}-${Date.now()}-${Math.random()}`;
 
     return Promise.race([

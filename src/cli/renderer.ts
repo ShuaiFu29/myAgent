@@ -474,16 +474,47 @@ export function formatWelcomeBanner(opts: {
  *
  * 完成时清除计时行并返回最终耗时。
  */
+/**
+ * 进度条宽度（字符数），根据终端宽度自适应
+ */
+function getProgressBarWidth(): number {
+  const cols = process.stdout.columns ?? 80;
+  return Math.min(Math.max(cols - 50, 10), 30);
+}
+
+/**
+ * 渲染文本进度条
+ * @param progress 进度百分比 (0-1)，null 表示不确定进度（动画效果）
+ * @param width 进度条字符宽度
+ */
+function renderProgressBar(progress: number | null, width: number, tick: number): string {
+  if (progress === null) {
+    // 不确定进度 → 来回弹跳的动画
+    const pos = Math.floor((tick % (width * 2)) > width
+      ? width * 2 - (tick % (width * 2))
+      : tick % (width * 2));
+    const safePos = Math.min(pos, width - 1);
+    return '░'.repeat(safePos) + '█' + '░'.repeat(width - safePos - 1);
+  }
+  // 确定进度
+  const filled = Math.round(progress * width);
+  const empty = width - filled;
+  return '█'.repeat(filled) + '░'.repeat(empty);
+}
+
 export class ToolProgressTracker {
   private startTime = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private label = '';           // 显示的标签文字（单工具名 or "N 个工具"）
   private isTTY = process.stdout.isTTY ?? false;
   private lastLineLen = 0;
+  private tick = 0;             // 动画帧计数器
+  private estimatedMs: number | null = null; // 预估耗时（毫秒）
 
   /** 开始追踪单个工具的执行 */
-  start(toolName: string): void {
+  start(toolName: string, estimatedMs?: number): void {
     this.label = toolName;
+    this.estimatedMs = estimatedMs ?? null;
     this._start();
   }
 
@@ -493,6 +524,7 @@ export class ToolProgressTracker {
    */
   startBatch(names: string[]): void {
     this.label = `${names.length} 个工具并发`;
+    this.estimatedMs = null;
     this._start();
   }
 
@@ -518,23 +550,36 @@ export class ToolProgressTracker {
   private _start(): void {
     this.startTime = Date.now();
     this.lastLineLen = 0;
+    this.tick = 0;
 
     if (!this.isTTY) return; // 非 TTY 环境跳过实时更新
 
     // 立即显示初始状态
     this.render();
 
-    // 每 500ms 刷新一次
+    // 每 200ms 刷新一次（更流畅的动画）
     this.timer = setInterval(() => {
+      this.tick++;
       this.render();
-    }, 500);
+    }, 200);
   }
 
-  /** 内部：渲染/刷新计时行 */
+  /** 内部：渲染/刷新计时行（带进度条） */
   private render(): void {
     const elapsed = Date.now() - this.startTime;
     const timeStr = formatDuration(elapsed);
-    const visibleText = `  ⏱  ${this.label} 执行中... ${timeStr}`;
+    const barWidth = getProgressBarWidth();
+
+    // 计算进度：有预估时间则显示百分比，否则显示弹跳动画
+    let progress: number | null = null;
+    let percentText = '';
+    if (this.estimatedMs !== null && this.estimatedMs > 0) {
+      progress = Math.min(elapsed / this.estimatedMs, 0.99); // 最高 99%，完成时直接 stop
+      percentText = ` ${Math.round(progress * 100)}%`;
+    }
+
+    const bar = renderProgressBar(progress, barWidth, this.tick);
+    const visibleText = `  ⏱  ${this.label} ${bar}${percentText} ${timeStr}`;
     const line = chalk.dim(visibleText);
 
     // 回到行首，覆盖旧内容

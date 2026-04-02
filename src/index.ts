@@ -67,6 +67,11 @@ import { AutoUpdater } from './core/auto-updater.js';
 import { CircuitBreakerRegistry } from './core/circuit-breaker.js';
 import { TokenAnalytics } from './core/token-analytics.js';
 import { ErrorRecoveryManager } from './core/tool-error-recovery.js';
+import { AdaptiveTimeoutManager } from './core/adaptive-timeout.js';
+import { ToolFallbackManager } from './core/tool-fallback.js';
+import { PerformanceProfiler } from './core/performance-profiler.js';
+import { AuditLogger } from './core/audit-logger.js';
+import { RateLimiter } from './core/rate-limiter.js';
 import { getRecommendedMaxTokens, getModelContextConfig } from './core/model-context-limits.js';
 
 // 初始化全局日志系统（写入 ~/.my-agent/logs/agent.log）
@@ -203,6 +208,8 @@ function createAgentLoopInstance(opts: {
   circuitBreaker?: CircuitBreakerRegistry;
   tokenAnalytics?: TokenAnalytics;
   errorRecoveryManager?: ErrorRecoveryManager;
+  adaptiveTimeout?: AdaptiveTimeoutManager;
+  toolFallback?: ToolFallbackManager;
 }): AgentLoop {
   const provider = createProvider(opts.providerConfig);
 
@@ -223,6 +230,8 @@ function createAgentLoopInstance(opts: {
     circuitBreaker: opts.circuitBreaker,
     tokenAnalytics: opts.tokenAnalytics,
     errorRecoveryManager: opts.errorRecoveryManager,
+    adaptiveTimeout: opts.adaptiveTimeout,
+    toolFallback: opts.toolFallback,
   });
 }
 
@@ -361,6 +370,22 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
     },
   });
 
+  // 3.12 初始化自适应超时管理器（基于历史执行时间动态调整工具超时）
+  const adaptiveTimeout = new AdaptiveTimeoutManager();
+
+  // 3.13 初始化工具降级策略管理器（工具失败时的优雅降级）
+  const toolFallback = new ToolFallbackManager();
+
+  // 3.14 初始化性能 Profiler
+  const performanceProfiler = new PerformanceProfiler();
+
+  // 3.15 初始化审计日志
+  const auditLogger = new AuditLogger();
+  auditLogger.log('session_start', `会话启动: ${config.provider}/${providerConfig.model}`);
+
+  // 3.16 初始化速率限制器
+  const rateLimiter = new RateLimiter();
+
   // 4. 初始化记忆管理器
   const memoryManager = new MemoryManager({ workingDir });
   let memoryContent: string | undefined;
@@ -491,6 +516,8 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
     circuitBreaker,
     tokenAnalytics,
     errorRecoveryManager,
+    adaptiveTimeout,
+    toolFallback,
   });
 
   // ══════════════════════════════════════════════════════════════
@@ -705,6 +732,9 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
     autoUpdater,
     circuitBreaker,
     tokenAnalytics,
+    performanceProfiler,
+    auditLogger,
+    rateLimiter,
     onReady: (fn) => { queueMessage = fn; },
   });
   replInstance = repl; // 注入引用，使 onTokenThreshold 回调可以调用 repl.triggerAutoCompact()

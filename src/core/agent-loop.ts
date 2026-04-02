@@ -32,6 +32,8 @@ import { ErrorRecoveryManager } from './tool-error-recovery.js';
 import { getLogger, type StructuredLogger } from './structured-logger.js';
 import { type CircuitBreakerRegistry, CircuitOpenError } from './circuit-breaker.js';
 import type { TokenAnalytics } from './token-analytics.js';
+import type { AdaptiveTimeoutManager } from './adaptive-timeout.js';
+import type { ToolFallbackManager } from './tool-fallback.js';
 
 /** 工具结果超过此长度时自动截断（字符数） */
 const TOOL_RESULT_MAX_CHARS = 20_000;
@@ -84,6 +86,10 @@ export interface AgentLoopDeps {
   circuitBreaker?: CircuitBreakerRegistry;
   /** 可选的 Token 使用分析器 */
   tokenAnalytics?: TokenAnalytics;
+  /** 可选的自适应超时管理器（动态调整工具超时） */
+  adaptiveTimeout?: AdaptiveTimeoutManager;
+  /** 可选的工具降级策略管理器（工具失败时的优雅降级） */
+  toolFallback?: ToolFallbackManager;
   /** 可选的结构化日志记录器 */
   logger?: StructuredLogger;
 }
@@ -104,6 +110,8 @@ export class AgentLoop {
   private errorRecoveryManager?: ErrorRecoveryManager;
   private circuitBreaker?: CircuitBreakerRegistry;
   private tokenAnalytics?: TokenAnalytics;
+  private adaptiveTimeout?: AdaptiveTimeoutManager;
+  private toolFallback?: ToolFallbackManager;
   private logger?: StructuredLogger;
   
   // 死循环检测
@@ -127,6 +135,8 @@ export class AgentLoop {
     this.errorRecoveryManager = deps.errorRecoveryManager;
     this.circuitBreaker = deps.circuitBreaker;
     this.tokenAnalytics = deps.tokenAnalytics;
+    this.adaptiveTimeout = deps.adaptiveTimeout;
+    this.toolFallback = deps.toolFallback;
     this.logger = deps.logger ?? getLogger('AgentLoop');
   }
 
@@ -413,10 +423,16 @@ export class AgentLoop {
     
     const response = await withRetry(async () => {
       const stream = this.config.provider.chatStream(request);
-      let firstChunkReceived = false;
-      return collectStreamResponse(stream, (text) => {
-        if (!firstChunkReceived) {
-          firstChunkReceived = true;
+      let firstNormalChunkReceived = false;
+      return collectStreamResponse(stream, (text, isThinking) => {
+        if (isThinking) {
+          // 思考内容：通过 onThinkingChunk 回调流式展示（不进入上下文）
+          this.callbacks.onThinkingChunk?.(text);
+          return;
+        }
+        // 普通文本 chunk：首次收到时结束 thinking 状态
+        if (!firstNormalChunkReceived) {
+          firstNormalChunkReceived = true;
           thinkingEnded = true;
           this.callbacks.onThinkingEnd?.();
         }
@@ -728,7 +744,23 @@ export class AgentLoop {
       }
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error));
-      if (err instanceof CircuitOpenError) {
+      // 尝试降级策略
+      if (this.toolFallback) {
+        const fallbackResult = this.toolFallback.tryFallback(err, toolName, params);
+        if (fallbackResult) {
+          this.logger?.info(`Tool fallback applied: ${toolName}`, { error: err.message });
+          result = fallbackResult;
+        } else if (err instanceof CircuitOpenError) {
+          this.logger?.warn(`Circuit open for tool: ${toolName}`, { remainingMs: err.remainingMs });
+          result = {
+            success: false,
+            content: `工具 "${toolName}" 因连续失败已被暂时禁用，将在 ${Math.ceil(err.remainingMs / 1000)} 秒后自动恢复。请尝试使用其他工具或稍后重试。`,
+          };
+        } else {
+          this.logger?.error(`Tool execution failed: ${toolName}`, err);
+          result = { success: false, content: `工具执行异常: ${err.message}` };
+        }
+      } else if (err instanceof CircuitOpenError) {
         // 断路器打开 → 向 LLM 返回友好提示，不作为严重错误
         this.logger?.warn(`Circuit open for tool: ${toolName}`, { remainingMs: err.remainingMs });
         result = {
@@ -737,13 +769,15 @@ export class AgentLoop {
         };
       } else {
         this.logger?.error(`Tool execution failed: ${toolName}`, err);
-        result = {
-          success: false,
-          content: `工具执行异常: ${err.message}`,
-        };
+        result = { success: false, content: `工具执行异常: ${err.message}` };
       }
     }
     const durationMs = Date.now() - startTime;
+
+    // 记录执行时间到自适应超时管理器
+    if (this.adaptiveTimeout) {
+      this.adaptiveTimeout.recordExecution(toolName, durationMs);
+    }
 
     this.callbacks.onToolEnd(toolName, result, durationMs);
 
@@ -800,6 +834,15 @@ export class AgentLoop {
   ): Promise<ToolExecuteResult> {
     const executeWithTimeout = async () => {
       if (this.toolTimeoutController) {
+        // 如果有自适应超时，用它覆盖固定超时值
+        if (this.adaptiveTimeout) {
+          const adaptiveMs = this.adaptiveTimeout.getAdaptiveTimeout(tool.name);
+          return this.toolTimeoutController.executeWithTimeout(
+            tool.name,
+            () => tool.execute(params),
+            adaptiveMs,
+          );
+        }
         return this.toolTimeoutController.executeWithTimeout(
           tool.name,
           () => tool.execute(params),
@@ -890,10 +933,14 @@ export class AgentLoop {
  }
 }
 
-/** 从流式响应中收集完整的 ChatResponse */
+/**
+ * 从流式响应中收集完整的 ChatResponse
+ *
+ * @param onTextChunk 文本/思考内容的回调，第二个参数 isThinking 指示是否为思考过程内容
+ */
 export async function collectStreamResponse(
   stream: AsyncIterable<StreamChunk>,
-  onTextChunk?: (text: string) => void,
+  onTextChunk?: (text: string, isThinking: boolean) => void,
 ): Promise<ChatResponse> {
   let content = '';
   const toolCallMap = new Map<
@@ -909,7 +956,7 @@ export async function collectStreamResponse(
       if (!chunk.isThinking) {
         content += chunk.textDelta;
       }
-      onTextChunk?.(chunk.textDelta);
+      onTextChunk?.(chunk.textDelta, !!chunk.isThinking);
     }
 
     if (chunk.toolCallDelta) {

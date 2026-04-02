@@ -66,6 +66,9 @@ import type { ModelRouter } from '../llm/model-router.js';
 import type { AutoUpdater } from '../core/auto-updater.js';
 import type { CircuitBreakerRegistry } from '../core/circuit-breaker.js';
 import type { TokenAnalytics } from '../core/token-analytics.js';
+import type { PerformanceProfiler } from '../core/performance-profiler.js';
+import type { AuditLogger } from '../core/audit-logger.js';
+import type { RateLimiter } from '../core/rate-limiter.js';
 // 向后兼容 re-export（外部代码可能从 repl.ts 导入这些符号）
 export { createTerminalCallbacks } from './terminal-callbacks.js';
 export type { PlanStep } from './commands/plan-command.js';
@@ -133,6 +136,12 @@ export interface REPLOptions {
   circuitBreaker?: CircuitBreakerRegistry;
   /** Token 使用分析器 */
   tokenAnalytics?: TokenAnalytics;
+  /** 性能 Profiler */
+  performanceProfiler?: PerformanceProfiler;
+  /** 审计日志 */
+  auditLogger?: AuditLogger;
+  /** 速率限制器 */
+  rateLimiter?: RateLimiter;
   /**
    * REPL 就绪回调（start() 进入主循环后触发）。
    * 返回一个 queueMessage 函数，调用方可用它安全地向 REPL 推送后台通知，
@@ -160,6 +169,8 @@ export class REPL {
     'plugin', 'plugins', 'route', 'update',
     // 分析 & 健壮性
     'tokens', 'circuit',
+    // 性能 & 审计
+    'perf', 'search', 'audit',
   ]);
 
   /**
@@ -206,6 +217,9 @@ export class REPL {
   private autoUpdater?: AutoUpdater;
   private circuitBreaker?: CircuitBreakerRegistry;
   private tokenAnalytics?: TokenAnalytics;
+  private performanceProfiler?: PerformanceProfiler;
+  private auditLogger?: AuditLogger;
+  private rateLimiter?: RateLimiter;
   private contextRefParser: ContextRefParser;
   private completer: ReturnType<typeof createCompleter>;
   private inputHistory = new InputHistory();
@@ -253,6 +267,9 @@ export class REPL {
     this.autoUpdater = options.autoUpdater;
     this.circuitBreaker = options.circuitBreaker;
     this.tokenAnalytics = options.tokenAnalytics;
+    this.performanceProfiler = options.performanceProfiler;
+    this.auditLogger = options.auditLogger;
+    this.rateLimiter = options.rateLimiter;
     this.onReady = options.onReady;
     this.contextRefParser = new ContextRefParser({
       workingDir: process.cwd(),
@@ -338,12 +355,15 @@ export class REPL {
     // 加载历史记录（支持上下方向键切换）
     this.inputHistory.load();
 
-    // Ctrl+L 清屏：只注册一次，通过 this.rl 引用当前活跃的 readline 实例
+    // Ctrl+L 清屏 / Ctrl+R 历史搜索：只注册一次
     if (process.stdin.isTTY) {
       this.ctrlLHandler = (_ch: string, key: { ctrl?: boolean; name?: string }) => {
         if (key && key.ctrl && key.name === 'l') {
           process.stdout.write('\x1b[2J\x1b[H');
           this.rl?.prompt(true);
+        }
+        if (key && key.ctrl && key.name === 'r' && !this.isProcessing) {
+          this._startHistorySearch();
         }
       };
       process.stdin.on('keypress', this.ctrlLHandler);
@@ -648,6 +668,18 @@ export class REPL {
 
       case '/circuit':
         this.handleCircuitCommand(parts.slice(1));
+        return 'handled';
+
+      case '/perf':
+        this.handlePerfCommand();
+        return 'handled';
+
+      case '/search':
+        await this.handleSearchCommand(parts.slice(1).join(' '));
+        return 'async_handled';
+
+      case '/audit':
+        this.handleAuditCommand(parts.slice(1));
         return 'handled';
 
       default:
@@ -1394,6 +1426,221 @@ export class REPL {
     console.log(chalk.dim('    /circuit reset [tool]  重置指定或所有断路器'));
     // eslint-disable-next-line no-console
     console.log();
+  }
+
+  // ── 性能 Profiler 命令 ─────────────────────────────────────────────
+
+  /** 处理 /perf 命令 — 显示性能分析报告 */
+  private handlePerfCommand(): void {
+    if (!this.performanceProfiler) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.yellow('  性能 Profiler 未初始化'));
+      return;
+    }
+    const report = this.performanceProfiler.formatReport();
+    // eslint-disable-next-line no-console
+    console.log(report);
+  }
+
+  // ── 对话全文搜索命令 ─────────────────────────────────────────────────
+
+  /** 处理 /search 命令 — 全文搜索所有保存的对话 */
+  private async handleSearchCommand(query: string): Promise<void> {
+    if (!this.conversationManager) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.yellow('  对话管理器未初始化'));
+      return;
+    }
+
+    if (!query.trim()) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.yellow('  用法: /search <关键词>'));
+      // eslint-disable-next-line no-console
+      console.log(chalk.dim('  示例: /search 重构 utils'));
+      return;
+    }
+
+    // eslint-disable-next-line no-console
+    console.log(chalk.dim(`  搜索中: "${query}"...`));
+
+    const results = await this.conversationManager.search(query);
+
+    if (results.length === 0) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.yellow(`  未找到包含 "${query}" 的对话`));
+      return;
+    }
+
+    // eslint-disable-next-line no-console
+    console.log(chalk.bold(`\n  🔍 搜索结果: ${results.length} 个对话匹配\n`));
+
+    for (const result of results.slice(0, 10)) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.cyan(`  📝 ${result.conversationName}`) + chalk.dim(` (${result.totalMatches} 处匹配, ${result.updatedAt})`));
+      // 显示前 3 条匹配
+      for (const match of result.matches.slice(0, 3)) {
+        const roleLabel = match.role === 'user' ? '用户' : match.role === 'assistant' ? '助手' : '工具';
+        // eslint-disable-next-line no-console
+        console.log(chalk.dim(`    [${roleLabel}#${match.messageIndex}] ${match.snippet.slice(0, 120)}`));
+      }
+      if (result.matches.length > 3) {
+        // eslint-disable-next-line no-console
+        console.log(chalk.dim(`    ... 还有 ${result.matches.length - 3} 处匹配`));
+      }
+    }
+    // eslint-disable-next-line no-console
+    console.log();
+  }
+
+  // ── 审计日志命令 ─────────────────────────────────────────────────────
+
+  /** 处理 /audit 命令 — 显示审计日志 */
+  private handleAuditCommand(args: string[]): void {
+    if (!this.auditLogger) {
+      // eslint-disable-next-line no-console
+      console.log(chalk.yellow('  审计日志未初始化'));
+      return;
+    }
+
+    const subCmd = args[0]?.toLowerCase();
+
+    if (subCmd === 'clear') {
+      this.auditLogger.clear();
+      // eslint-disable-next-line no-console
+      console.log(chalk.green('  ✓ 审计日志已清空'));
+      return;
+    }
+
+    if (subCmd === 'rate') {
+      if (!this.rateLimiter) {
+        // eslint-disable-next-line no-console
+        console.log(chalk.yellow('  速率限制器未初始化'));
+        return;
+      }
+      const report = this.rateLimiter.formatReport();
+      // eslint-disable-next-line no-console
+      console.log(report);
+      return;
+    }
+
+    // 默认：显示审计报告
+    const count = parseInt(subCmd ?? '20', 10) || 20;
+    const report = this.auditLogger.formatReport(count);
+    // eslint-disable-next-line no-console
+    console.log(report);
+    // eslint-disable-next-line no-console
+    console.log(chalk.dim('  子命令:'));
+    // eslint-disable-next-line no-console
+    console.log(chalk.dim('    /audit [N]      显示最近 N 条事件（默认 20）'));
+    // eslint-disable-next-line no-console
+    console.log(chalk.dim('    /audit clear    清空审计日志'));
+    // eslint-disable-next-line no-console
+    console.log(chalk.dim('    /audit rate     显示速率限制状态'));
+    // eslint-disable-next-line no-console
+    console.log();
+  }
+
+  // ── Ctrl+R 历史搜索 ─────────────────────────────────────────────────
+
+  /**
+   * 启动交互式历史搜索。
+   * 用户按 Ctrl+R 后进入搜索模式，输入关键词实时筛选历史记录，
+   * Enter 选择，Escape / Ctrl+C 取消。
+   */
+  private _startHistorySearch(): void {
+    // 暂停当前 readline
+    this.rl?.pause();
+
+    const searchRl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout,
+      terminal: true,
+    });
+
+    let searchQuery = '';
+    let currentResults: string[] = [];
+    let selectedIndex = 0;
+
+    const renderSearch = () => {
+      // 清除当前行
+      process.stdout.write('\r\x1b[K');
+      const prompt = chalk.cyan('(reverse-i-search)') + chalk.dim(`\`${searchQuery}\': `);
+      const match = currentResults[selectedIndex] ?? '';
+      process.stdout.write(prompt + match);
+    };
+
+    const updateSearch = () => {
+      currentResults = this.inputHistory.search(searchQuery, 50);
+      selectedIndex = 0;
+      renderSearch();
+    };
+
+    // 初始渲染
+    renderSearch();
+
+    const cleanup = (selectedValue?: string) => {
+      process.stdin.removeListener('keypress', onKeypress);
+      searchRl.close();
+      // 清除搜索行
+      process.stdout.write('\r\x1b[K');
+      if (selectedValue) {
+        // 写入选中的历史到当前 readline line
+        // eslint-disable-next-line no-console
+        console.log(chalk.dim(`  📜 ${selectedValue}`));
+        // 将选中值注入到 readline 的 line buffer（重新 prompt）
+        this.rl?.resume();
+        // 通过写入 stdin 来模拟用户输入选中的历史记录
+        // 因为我们无法直接设置 readline 的 line，改为直接处理
+        this.processInput(selectedValue).catch(() => {
+          // 忽略
+        });
+      } else {
+        this.rl?.resume();
+        this.rl?.prompt(true);
+      }
+    };
+
+    const onKeypress = (_ch: string | undefined, key: { name?: string; ctrl?: boolean; sequence?: string }) => {
+      if (!key) return;
+
+      if (key.name === 'return' || key.name === 'enter') {
+        // 选择当前结果
+        const val = currentResults[selectedIndex];
+        cleanup(val);
+        return;
+      }
+
+      if (key.name === 'escape' || (key.ctrl && key.name === 'c') || (key.ctrl && key.name === 'g')) {
+        // 取消搜索
+        cleanup();
+        return;
+      }
+
+      if (key.ctrl && key.name === 'r') {
+        // 搜索下一个匹配（更旧的记录）
+        if (currentResults.length > 1) {
+          selectedIndex = (selectedIndex + 1) % currentResults.length;
+          renderSearch();
+        }
+        return;
+      }
+
+      if (key.name === 'backspace') {
+        if (searchQuery.length > 0) {
+          searchQuery = searchQuery.slice(0, -1);
+          updateSearch();
+        }
+        return;
+      }
+
+      // 可打印字符
+      if (key.sequence && key.sequence.length === 1 && !key.ctrl) {
+        searchQuery += key.sequence;
+        updateSearch();
+      }
+    };
+
+    process.stdin.on('keypress', onKeypress);
   }
 }
 

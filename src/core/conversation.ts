@@ -46,6 +46,28 @@ export interface ConversationSummary {
   preview: string;
 }
 
+/** 搜索匹配项 */
+export interface SearchMatch {
+  /** 匹配的消息索引 */
+  messageIndex: number;
+  /** 消息角色 */
+  role: string;
+  /** 匹配上下文片段 */
+  snippet: string;
+}
+
+/** 对话搜索结果 */
+export interface ConversationSearchResult {
+  /** 对话名称 */
+  conversationName: string;
+  /** 最后更新时间 */
+  updatedAt: string;
+  /** 匹配的消息列表 */
+  matches: SearchMatch[];
+  /** 总匹配数 */
+  totalMatches: number;
+}
+
 /** 名称合法字符正则：字母、数字、连字符、下划线 */
 const VALID_NAME_REGEX = /^[a-zA-Z0-9_-]+$/;
 
@@ -134,6 +156,89 @@ export class ConversationManager {
     summaries.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 
     return summaries;
+  }
+
+  /**
+   * 全文搜索所有对话（支持多关键词 AND 匹配）
+   *
+   * @param query 搜索关键词（空格分隔的多个词为 AND 关系）
+   * @returns 匹配结果列表，按相关度排序
+   */
+  async search(query: string): Promise<ConversationSearchResult[]> {
+    if (!query.trim()) return [];
+
+    const keywords = query.toLowerCase().split(/\s+/).filter(Boolean);
+    if (keywords.length === 0) return [];
+
+    if (!existsSync(this.conversationsDir)) return [];
+
+    const files = await readdir(this.conversationsDir);
+    const jsonFiles = files.filter((f) => f.endsWith('.json'));
+    const results: ConversationSearchResult[] = [];
+
+    for (const file of jsonFiles) {
+      try {
+        const content = await readFile(path.join(this.conversationsDir, file), 'utf-8');
+        const data = JSON.parse(content) as ConversationData;
+        const matches = this.searchInConversation(data, keywords);
+        if (matches.length > 0) {
+          results.push({
+            conversationName: data.name,
+            updatedAt: data.updatedAt,
+            matches,
+            totalMatches: matches.length,
+          });
+        }
+      } catch {
+        // 跳过格式错误的文件
+      }
+    }
+
+    // 按匹配数量降序
+    results.sort((a, b) => b.totalMatches - a.totalMatches);
+    return results;
+  }
+
+  /**
+   * 在单个对话中搜索匹配的消息
+   */
+  private searchInConversation(data: ConversationData, keywords: string[]): SearchMatch[] {
+    const matches: SearchMatch[] = [];
+
+    for (let i = 0; i < data.messages.length; i++) {
+      const msg = data.messages[i];
+      const text = getTextContent(msg.content).toLowerCase();
+
+      // 所有关键词都必须匹配
+      if (keywords.every((kw) => text.includes(kw))) {
+        const rawContent = getTextContent(msg.content);
+        // 提取匹配位置周围的上下文片段
+        const snippet = this.extractSnippet(rawContent, keywords[0], 100);
+        matches.push({
+          messageIndex: i,
+          role: msg.role,
+          snippet,
+        });
+      }
+    }
+
+    return matches;
+  }
+
+  /**
+   * 提取关键词周围的上下文片段
+   */
+  private extractSnippet(text: string, keyword: string, contextLen: number): string {
+    const lowerText = text.toLowerCase();
+    const idx = lowerText.indexOf(keyword.toLowerCase());
+    if (idx === -1) return text.slice(0, contextLen);
+
+    const start = Math.max(0, idx - contextLen / 2);
+    const end = Math.min(text.length, idx + keyword.length + contextLen / 2);
+    let snippet = text.slice(start, end);
+    if (start > 0) snippet = '...' + snippet;
+    if (end < text.length) snippet = snippet + '...';
+    return snippet;
   }
 
   /**

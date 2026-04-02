@@ -207,6 +207,8 @@ export interface AgentCallbacks {
   ) => Promise<boolean>;
   /** LLM 开始思考（可选，用于显示 spinner） */
   onThinkingStart?: () => void;
+  /** LLM 思考内容流式输出（可选，Anthropic Extended Thinking） */
+  onThinkingChunk?: (text: string) => void;
   /** LLM 思考结束（可选） */
   onThinkingEnd?: () => void;
   /**
