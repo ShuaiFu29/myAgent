@@ -571,7 +571,6 @@ export class AgentLoop {
     }
 
     // 并行执行所有可执行的工具
-    const execStartTime = Date.now();
     const batchResults = await Promise.all(
       prepared.map(async (p) => {
         if (p.parseError || p.permissionDenied || !p.tool) {
@@ -614,7 +613,6 @@ export class AgentLoop {
     const messages: Message[] = [];
     let executedCount = 0;
     let rejectedCount = 0;
-    const totalDuration = Date.now() - execStartTime;
 
     for (const { p, result } of batchResults) {
       if (p.parseError) {
@@ -646,9 +644,6 @@ export class AgentLoop {
         executedCount++;
       }
     }
-
-    // 将总耗时暴露给调用者（存入首个 message 的 metadata，不影响协议）
-    void totalDuration; // 暂时不传，避免类型问题
 
     return { messages, executedCount, rejectedCount };
   }

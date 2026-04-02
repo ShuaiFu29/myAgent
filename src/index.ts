@@ -42,7 +42,7 @@ import { createGitStashTool } from './tools/git-stash.js';
 import { createGitResetTool } from './tools/git-reset.js';
 import { createPatchFileTool } from './tools/patch-file.js';
 import { createTestRunnerTool } from './tools/test-runner.js';
-import { buildGitContextForPrompt, invalidateGitContextCache } from './core/git-context.js';
+import { buildGitContextForPrompt } from './core/git-context.js';
 import { createFindSymbolTool } from './tools/find-symbol.js';
 import { SessionManager } from './core/session.js';
 import { scanProject, formatProjectContext } from './core/project-scanner.js';
@@ -164,8 +164,33 @@ function createToolRegistry(
 }
 
 /** 创建 AgentLoop 实例 */
+/** 根据配置创建 LLM Provider（消除重复的 Anthropic/OpenAI 分支逻辑） */
+function createProvider(cfg: {
+  apiKey: string;
+  baseURL: string;
+  model: string;
+  type?: string;
+  enableThinking?: boolean;
+  thinkingBudget?: number;
+}) {
+  return cfg.type === 'anthropic'
+    ? new AnthropicProvider({
+        apiKey: cfg.apiKey,
+        defaultModel: cfg.model,
+        baseURL: cfg.baseURL,
+        enableThinking: cfg.enableThinking,
+        thinkingBudget: cfg.thinkingBudget,
+        enablePromptCaching: true,
+      })
+    : new OpenAICompatProvider({
+        apiKey: cfg.apiKey,
+        baseURL: cfg.baseURL,
+        defaultModel: cfg.model,
+      });
+}
+
 function createAgentLoopInstance(opts: {
-  providerConfig: { apiKey: string; baseURL: string; model: string; type?: string };
+  providerConfig: { apiKey: string; baseURL: string; model: string; type?: string; enableThinking?: boolean; thinkingBudget?: number };
   maxIterations: number;
   allowParallelTools?: boolean;
   toolRegistry: ToolRegistry;
@@ -178,22 +203,7 @@ function createAgentLoopInstance(opts: {
   tokenAnalytics?: TokenAnalytics;
   errorRecoveryManager?: ErrorRecoveryManager;
 }): AgentLoop {
-  // 根据 providerConfig.type 路由到不同的 Provider 实现
-  const provider =
-    opts.providerConfig.type === 'anthropic'
-      ? new AnthropicProvider({
-          apiKey: opts.providerConfig.apiKey,
-          defaultModel: opts.providerConfig.model,
-          baseURL: opts.providerConfig.baseURL,
-          enableThinking: (opts.providerConfig as Record<string, unknown>).enableThinking as boolean | undefined,
-          thinkingBudget: (opts.providerConfig as Record<string, unknown>).thinkingBudget as number | undefined,
-          enablePromptCaching: true, // 默认启用 Prompt Caching，降低 API 成本
-        })
-      : new OpenAICompatProvider({
-          apiKey: opts.providerConfig.apiKey,
-          baseURL: opts.providerConfig.baseURL,
-          defaultModel: opts.providerConfig.model,
-        });
+  const provider = createProvider(opts.providerConfig);
 
   return new AgentLoop({
     config: {
@@ -214,6 +224,8 @@ function createAgentLoopInstance(opts: {
     errorRecoveryManager: opts.errorRecoveryManager,
   });
 }
+
+const mainLogger = LogManager.getInstance().getLogger('Main');
 
 async function main(cliOptions: Record<string, string | boolean | undefined>) {
   // 判断运行模式
@@ -511,21 +523,8 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
   //  交互模式：启动 REPL
   // ══════════════════════════════════════════════════════════════
 
-  // 创建 Compactor（复用当前 LLM Provider）
-  const compactorProvider =
-    providerConfig.type === 'anthropic'
-      ? new AnthropicProvider({
-          apiKey: providerConfig.apiKey,
-          defaultModel: providerConfig.model,
-          baseURL: providerConfig.baseURL,
-          enableThinking: providerConfig.enableThinking,
-          thinkingBudget: providerConfig.thinkingBudget,
-        })
-      : new OpenAICompatProvider({
-          apiKey: providerConfig.apiKey,
-          baseURL: providerConfig.baseURL,
-          defaultModel: providerConfig.model,
-        });
+  // 创建 Compactor（复用 createProvider 消除重复的 Provider 初始化代码）
+  const compactorProvider = createProvider(providerConfig);
   const compactor = new Compactor({
     provider: compactorProvider,
     model: providerConfig.model,
@@ -634,7 +633,9 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
     // 静默刷新 System Prompt（不打扰用户）
     buildCurrentSystemPrompt().then((newPrompt) => {
       contextManager.setSystemPrompt(newPrompt);
-    }).catch(() => {/* 静默忽略 */});
+    }).catch((err) => {
+      mainLogger.warn('onIndexChange: System Prompt 刷新失败', { error: (err as Error).message });
+    });
   };
 
   codeIndexer.buildIndex().then((index) => {
@@ -647,11 +648,15 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
       // 异步刷新 System Prompt（索引完成后更新上下文）
       buildCurrentSystemPrompt().then((newPrompt) => {
         contextManager.setSystemPrompt(newPrompt);
-      }).catch(() => {/* 静默忽略 */});
+      }).catch((err) => {
+        mainLogger.warn('索引完成后 System Prompt 刷新失败', { error: (err as Error).message });
+      });
     }
     // 首次构建完成后启动增量 watcher（仅交互模式）
     codeIndexer.startWatching(onIndexChange);
-  }).catch(() => {/* 索引失败不影响正常使用 */});
+  }).catch((err) => {
+    mainLogger.warn('代码索引构建失败', { error: (err as Error).message });
+  });
 
   // 后台检查更新（非阻塞）
   autoUpdater.checkForUpdate().then((updateResult) => {
@@ -659,7 +664,9 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
     if (notice) {
       queueMessage(chalk.cyan(notice));
     }
-  }).catch(() => {/* 更新检查失败不影响使用 */});
+  }).catch((err) => {
+    mainLogger.debug('自动更新检查失败', { error: (err as Error).message });
+  });
 
   // 启动 REPL（并将实例注入 onTokenThreshold 闭包，使阈值回调可路由到 repl）
   const repl = new REPL({

@@ -332,6 +332,17 @@ export class REPL {
     // 加载历史记录（支持上下方向键切换）
     this.inputHistory.load();
 
+    // Ctrl+L 清屏：只注册一次，通过 this.rl 引用当前活跃的 readline 实例
+    if (process.stdin.isTTY) {
+      this.ctrlLHandler = (_ch: string, key: { ctrl?: boolean; name?: string }) => {
+        if (key && key.ctrl && key.name === 'l') {
+          process.stdout.write('\x1b[2J\x1b[H');
+          this.rl?.prompt(true);
+        }
+      };
+      process.stdin.on('keypress', this.ctrlLHandler);
+    }
+
     this.printWelcome();
 
     // 通知调用方 REPL 已就绪，传入安全的后台消息入队函数
@@ -413,6 +424,11 @@ export class REPL {
     }
 
     this.rl?.close();
+    // 清理 Ctrl+L keypress 监听器
+    if (this.ctrlLHandler && process.stdin.isTTY) {
+      process.stdin.removeListener('keypress', this.ctrlLHandler);
+      this.ctrlLHandler = null;
+    }
     // 保存输入历史
     this.inputHistory.save();
     // eslint-disable-next-line no-console
@@ -475,21 +491,9 @@ export class REPL {
         doResolve(null); // Ctrl+D / EOF → 退出
       });
 
-      // Ctrl+L 清屏
-      const effectivePrompt = promptStr ?? chalk.green('> ');
-      if (process.stdin.isTTY) {
-        if (this.ctrlLHandler) {
-          process.stdin.removeListener('keypress', this.ctrlLHandler);
-        }
-        this.ctrlLHandler = (_ch: string, key: { ctrl?: boolean; name?: string }) => {
-          if (key && key.ctrl && key.name === 'l') {
-            process.stdout.write('\x1b[2J\x1b[H');
-            this.rl.prompt(true);
-          }
-        };
-        process.stdin.on('keypress', this.ctrlLHandler);
-      }
+      // Ctrl+L 清屏已在 start() 中一次性注册，此处无需重复
 
+      const effectivePrompt = promptStr ?? chalk.green('> ');
       this.rl.question(effectivePrompt, (answer) => {
         if (!resolved) {
           resolved = true;

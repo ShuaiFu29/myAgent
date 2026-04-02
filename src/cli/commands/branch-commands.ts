@@ -15,6 +15,7 @@
 import chalk from 'chalk';
 import type { CommandContext } from './context.js';
 import { BranchManager } from '../../core/branch-manager.js';
+import { invalidateGitContextCache } from '../../core/git-context.js';
 
 // 每个 REPL 实例共享一个 BranchManager 单例
 let _branchManager: BranchManager | null = null;
@@ -225,6 +226,9 @@ async function handleSwitch(
 
   // 更新分支记忆状态
   ctx.setCurrentBranchMemory(branchMemory);
+
+  // 分支切换后强制刷新 Git 上下文缓存，使 System Prompt 反映新分支状态
+  invalidateGitContextCache();
 
   // 重建 System Prompt（注入目标分支的专属记忆）
   if (ctx.onRebuildSystemPrompt && ctx.contextManager) {

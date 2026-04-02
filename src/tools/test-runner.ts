@@ -320,8 +320,11 @@ export function createTestRunnerTool(workingDir: string): Tool {
             },
           },
           (error, stdout, stderr) => {
-            const exitCode = error ? (error as NodeJS.ErrnoException & { code?: number }).code ?? 1 : 0;
-            const isTimeout = error?.message?.includes('TIMEOUT');
+            // exec 回调的 error 对象 code 是进程退出码（number），
+            // 但 NodeJS.ErrnoException.code 类型为 string，需安全提取
+            const rawCode = error ? (error as Record<string, unknown>).code : 0;
+            const exitCode = typeof rawCode === 'number' ? rawCode : 1;
+            const isTimeout = error?.message?.includes('TIMEOUT') || error?.killed === true;
 
             // 合并输出
             let output = stdout || '';
