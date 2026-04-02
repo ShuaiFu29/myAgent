@@ -64,6 +64,7 @@ import { ModelRouter } from './llm/model-router.js';
 import { AutoUpdater } from './core/auto-updater.js';
 import { CircuitBreakerRegistry } from './core/circuit-breaker.js';
 import { TokenAnalytics } from './core/token-analytics.js';
+import { ErrorRecoveryManager } from './core/tool-error-recovery.js';
 
 // 初始化全局日志系统（写入 ~/.my-agent/logs/agent.log）
 LogManager.getInstance().initialize({
@@ -170,6 +171,9 @@ function createAgentLoopInstance(opts: {
   callbacks: AgentCallbacks;
   costTracker?: CostTracker;
   behaviorTracker?: AIBehaviorTracker;
+  circuitBreaker?: CircuitBreakerRegistry;
+  tokenAnalytics?: TokenAnalytics;
+  errorRecoveryManager?: ErrorRecoveryManager;
 }): AgentLoop {
   // 根据 providerConfig.type 路由到不同的 Provider 实现
   const provider =
@@ -201,6 +205,9 @@ function createAgentLoopInstance(opts: {
     callbacks: opts.callbacks,
     costTracker: opts.costTracker,
     behaviorTracker: opts.behaviorTracker,
+    circuitBreaker: opts.circuitBreaker,
+    tokenAnalytics: opts.tokenAnalytics,
+    errorRecoveryManager: opts.errorRecoveryManager,
   });
 }
 
@@ -325,6 +332,18 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
   // 3.10 初始化 Token 分析器
   const tokenAnalytics = new TokenAnalytics();
 
+  // 3.11 初始化错误恢复管理器（工具执行的智能重试与错误分类）
+  const errorRecoveryManager = new ErrorRecoveryManager({
+    maxHistorySize: 100,
+    retryOptions: {
+      maxRetries: 2,
+      initialDelayMs: 1000,
+      maxDelayMs: 10_000,
+      backoffMultiplier: 2,
+      jitter: true,
+    },
+  });
+
   // 4. 初始化记忆管理器
   const memoryManager = new MemoryManager({ workingDir });
   let memoryContent: string | undefined;
@@ -441,6 +460,9 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
     callbacks,
     costTracker,
     behaviorTracker,
+    circuitBreaker,
+    tokenAnalytics,
+    errorRecoveryManager,
   });
 
   // ══════════════════════════════════════════════════════════════
@@ -517,6 +539,9 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
         callbacks,
         costTracker,
         behaviorTracker,
+        circuitBreaker,
+        tokenAnalytics,
+        errorRecoveryManager,
       });
       return newAgentLoop;
     } catch {
@@ -553,6 +578,9 @@ async function main(cliOptions: Record<string, string | boolean | undefined>) {
       callbacks,
       costTracker,
       behaviorTracker,
+      circuitBreaker,
+      tokenAnalytics,
+      errorRecoveryManager,
     });
 
     return { agentLoop: newAgentLoop, model: newProviderConfig.model };

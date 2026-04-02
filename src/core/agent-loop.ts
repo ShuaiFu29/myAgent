@@ -30,6 +30,8 @@ import { ToolCache } from './tool-cache.js';
 import { ToolTimeoutController } from './tool-timeout.js';
 import { ErrorRecoveryManager } from './tool-error-recovery.js';
 import { getLogger, type StructuredLogger } from './structured-logger.js';
+import { type CircuitBreakerRegistry, CircuitOpenError } from './circuit-breaker.js';
+import type { TokenAnalytics } from './token-analytics.js';
 
 /** 工具结果超过此长度时自动截断（字符数） */
 const TOOL_RESULT_MAX_CHARS = 20_000;
@@ -78,6 +80,10 @@ export interface AgentLoopDeps {
   toolTimeoutController?: ToolTimeoutController;
   /** 可选的错误恢复管理器 */
   errorRecoveryManager?: ErrorRecoveryManager;
+  /** 可选的断路器注册表（工具级故障隔离） */
+  circuitBreaker?: CircuitBreakerRegistry;
+  /** 可选的 Token 使用分析器 */
+  tokenAnalytics?: TokenAnalytics;
   /** 可选的结构化日志记录器 */
   logger?: StructuredLogger;
 }
@@ -96,6 +102,8 @@ export class AgentLoop {
   private toolCache?: ToolCache;
   private toolTimeoutController?: ToolTimeoutController;
   private errorRecoveryManager?: ErrorRecoveryManager;
+  private circuitBreaker?: CircuitBreakerRegistry;
+  private tokenAnalytics?: TokenAnalytics;
   private logger?: StructuredLogger;
   
   // 死循环检测
@@ -117,6 +125,8 @@ export class AgentLoop {
     this.toolCache = deps.toolCache;
     this.toolTimeoutController = deps.toolTimeoutController;
     this.errorRecoveryManager = deps.errorRecoveryManager;
+    this.circuitBreaker = deps.circuitBreaker;
+    this.tokenAnalytics = deps.tokenAnalytics;
     this.logger = deps.logger ?? getLogger('AgentLoop');
   }
 
@@ -132,6 +142,15 @@ export class AgentLoop {
       role: 'user',
       content: userMessage ?? '',
     });
+
+    // 1.5 记录用户消息到 Token 分析器
+    if (this.tokenAnalytics) {
+      const msgStr = typeof userMessage === 'string'
+        ? userMessage
+        : JSON.stringify(userMessage);
+      // 粗略按字符数估算 token（精确计算会在 API usage 返回时统计）
+      this.tokenAnalytics.recordMessage('user', Math.ceil(msgStr.length / 4));
+    }
 
     this.logger?.info('Agent loop started', {
       model: this.config.model,
@@ -183,6 +202,16 @@ export class AgentLoop {
         // 3.5. 记录 token 用量
         if (this.costTracker && response.usage) {
           this.costTracker.recordUsage(this.config.model, response.usage);
+        }
+
+        // 3.6. 记录到 Token 分析器（多维度统计）
+        if (this.tokenAnalytics && response.usage) {
+          this.tokenAnalytics.recordApiCall(
+            this.config.model,
+            response.usage.prompt_tokens,
+            response.usage.completion_tokens,
+            response.tool_calls.length > 0,
+          );
         }
 
         // 4. 将 assistant 消息追加到上下文
@@ -704,11 +733,20 @@ export class AgentLoop {
       }
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error));
-      this.logger?.error(`Tool execution failed: ${toolName}`, err);
-      result = {
-        success: false,
-        content: `工具执行异常: ${err.message}`,
-      };
+      if (err instanceof CircuitOpenError) {
+        // 断路器打开 → 向 LLM 返回友好提示，不作为严重错误
+        this.logger?.warn(`Circuit open for tool: ${toolName}`, { remainingMs: err.remainingMs });
+        result = {
+          success: false,
+          content: `工具 "${toolName}" 因连续失败已被暂时禁用，将在 ${Math.ceil(err.remainingMs / 1000)} 秒后自动恢复。请尝试使用其他工具或稍后重试。`,
+        };
+      } else {
+        this.logger?.error(`Tool execution failed: ${toolName}`, err);
+        result = {
+          success: false,
+          content: `工具执行异常: ${err.message}`,
+        };
+      }
     }
     const durationMs = Date.now() - startTime;
 
@@ -734,6 +772,16 @@ export class AgentLoop {
     // 对超长工具结果进行截断，防止单个工具输出消耗大量 context token
     const toolContent = truncateToolResult(result.content, toolName);
 
+    // 记录工具结果到 Token 分析器
+    if (this.tokenAnalytics) {
+      this.tokenAnalytics.recordMessage(
+        'tool',
+        Math.ceil(toolContent.length / 4),
+        toolName,
+        this.config.model,
+      );
+    }
+
     return {
       message: {
         role: 'tool',
@@ -746,7 +794,10 @@ export class AgentLoop {
   }
 
   /**
-   * 执行工具（带超时和错误恢复）
+   * 执行工具（带断路器、超时和错误恢复）
+   *
+   * 执行链路：
+   *   CircuitBreaker → ErrorRecovery（含重试） → Timeout → tool.execute()
    */
   private async executeToolWithEnhancements(
     tool: Tool,
@@ -762,20 +813,28 @@ export class AgentLoop {
       return tool.execute(params);
     };
 
-    if (this.errorRecoveryManager) {
-      return this.errorRecoveryManager.executeWithRecovery(
-        tool.name,
-        executeWithTimeout,
-        (error, attempt, delayMs) => {
-          this.logger?.warn(
-            `Tool retry: ${tool.name} (attempt ${attempt}, delay ${delayMs}ms)`,
-            { error: error.message },
-          );
-        },
-      );
+    const executeWithRecovery = async () => {
+      if (this.errorRecoveryManager) {
+        return this.errorRecoveryManager.executeWithRecovery(
+          tool.name,
+          executeWithTimeout,
+          (error, attempt, delayMs) => {
+            this.logger?.warn(
+              `Tool retry: ${tool.name} (attempt ${attempt}, delay ${delayMs}ms)`,
+              { error: error.message },
+            );
+          },
+        );
+      }
+      return executeWithTimeout();
+    };
+
+    // 最外层：断路器（快速拒绝已知故障工具，避免级联失败）
+    if (this.circuitBreaker) {
+      return this.circuitBreaker.execute(tool.name, executeWithRecovery);
     }
 
-    return executeWithTimeout();
+    return executeWithRecovery();
   }
 
  /**
